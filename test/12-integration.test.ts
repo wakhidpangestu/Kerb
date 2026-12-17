@@ -20,7 +20,7 @@ after(() => {
   for (const s of servers) s.close();
 });
 
-async function world(price: bigint, opts: { maxPerTx?: bigint; daily?: bigint } = {}) {
+async function world(price: bigint, opts: { maxPerTx?: bigint; daily?: bigint; merchantVerify?: 'real' | 'reject'; fetchImpl?: typeof fetch } = {}) {
   const f = await standard(opts);
   const { agent, merchant, owner } = f.wallets;
   const merchantAddr = merchant.account.address;
@@ -37,7 +37,7 @@ async function world(price: bigint, opts: { maxPerTx?: bigint; daily?: bigint } 
     merchant: merchantAddr,
     resource: () => 'weather: sunny',
     verify: (invoice, txHash) =>
-      verifySettlement({
+      opts.merchantVerify === 'reject' ? Promise.resolve({ ok: false, reason: 'MERCHANT_SAYS_NO' }) : verifySettlement({
         publicClient: f.publicClient as never,
         decryptor: merchantCrypto.decryptor,
         vault: f.vault.address,
@@ -69,6 +69,8 @@ async function world(price: bigint, opts: { maxPerTx?: bigint; daily?: bigint } 
     vendors: new VendorBook([{ recipient: merchantAddr, catId: 1, salt: SALT }]),
     store: await JsonStore.open(),
     priceGuard: new PriceGuard({ maxPriceJumpBps: 2_500 }),
+    allowPrivateHosts: true, // local demo merchant on 127.0.0.1
+    ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}),
     escalation: { notify: async (e) => api.addEscalation({ compartment: e.compartment, reason: e.reason, reqId: e.reqId, ...(e.txHash ? { txHash: e.txHash } : {}) }) },
   });
   return { f, shop, api, kerb, merchantAddr };
@@ -154,6 +156,61 @@ void describe('E2E (mock chain): adapter + b402 merchant + API + kerb-mcp', func
     assert.deepEqual(Object.keys(sc).sort(), ['reqId', 'resource', 'status', 'txHash']);
     const s = await client.callTool({ name: 'kerb_status', arguments: { compartmentId: K1 } });
     assert.deepEqual(s.structuredContent, { active: true, cooldownSec: 0, nextNonce: 1 });
+  });
+});
+void describe('Phase 3 hardening: no auto-retry, SSRF/redirect guard', function () {
+  const nonceOf = async (f: Awaited<ReturnType<typeof standard>>) => ((await f.vault.read.getSession([K1])) as readonly unknown[])[6] as bigint;
+
+  void it('merchant refuses after payment: APPROVAL_NEEDED with txHash, exactly one spend, no new h402', async function () {
+    const { shop, kerb, f } = await world(5n * USDC, { merchantVerify: 'reject' });
+    const r = await kerb.payB402(shop.url, purpose, 10n * USDC);
+    assert.equal(r.status, 'APPROVAL_NEEDED');
+    assert.ok(r.txHash);
+    assert.equal(await nonceOf(f), 1n);
+    assert.equal(shop.issued.size, 1, 'only one invoice was ever requested');
+  });
+
+  void it('merchant unreachable after payment: APPROVAL_NEEDED with txHash, no retry', async function () {
+    let calls = 0;
+    const flaky: typeof fetch = async (input, init) => {
+      calls++;
+      if (calls >= 2) throw new Error('ECONNRESET');
+      return fetch(input, init);
+    };
+    const { shop, kerb, f } = await world(5n * USDC, { fetchImpl: flaky });
+    const r = await kerb.payB402(shop.url, purpose, 10n * USDC);
+    assert.equal(r.status, 'APPROVAL_NEEDED');
+    assert.ok(r.txHash);
+    assert.equal(calls, 2);
+    assert.equal(await nonceOf(f), 1n);
+  });
+
+  void it('redirect from the merchant is refused before any payment', async function () {
+    const redirecting: typeof fetch = async () => new Response(null, { status: 302, headers: { location: 'http://169.254.169.254/' } });
+    const { kerb, f } = await world(5n * USDC, { fetchImpl: redirecting });
+    const r = await kerb.payB402('http://127.0.0.1:9/x', purpose, 10n * USDC);
+    assert.equal(r.status, 'DEFERRED');
+    assert.equal(await nonceOf(f), 0n);
+  });
+
+  void it('private / loopback / non-http URLs are refused when allowPrivateHosts is off', async function () {
+    const f = await standard();
+    const kerb = new KerbAgent({
+      vault: f.vault.address,
+      compartment: K1,
+      publicClient: f.publicClient as never,
+      walletClient: f.wallets.agent as never,
+      encryptor: mockCrypto(f.fhevm, f.wallets.agent.account.address).encryptor,
+      vendors: new VendorBook(),
+      store: await JsonStore.open(),
+      fetchImpl: async () => {
+        throw new Error('fetch must not be called');
+      },
+    });
+    for (const u of ['http://127.0.0.1/x', 'http://10.0.0.5/x', 'http://169.254.169.254/latest', 'http://[::1]/x', 'file:///etc/passwd', 'https://user:pw@8.8.8.8/x']) {
+      const r = await kerb.payB402(u, purpose, 1n);
+      assert.equal(r.status, 'DEFERRED', u);
+    }
   });
 });
 void (null as unknown as Address);

@@ -18,6 +18,7 @@ import type { Encryptor } from './crypto.ts';
 import { SerialQueue } from './nonceQueue.ts';
 import { PriceGuard } from './priceGuard.ts';
 import type { JsonStore } from './store.ts';
+import { assertSafeUrl, clipUtf8, UrlRejected } from './urlGuard.ts';
 import type { VendorBook } from './vendorBook.ts';
 
 export type SpendStatus = 'SETTLED' | 'APPROVAL_NEEDED' | 'DEFERRED';
@@ -53,6 +54,8 @@ export interface KerbAgentOptions {
   fetchImpl?: typeof fetch;
   deadlineSec?: number;
   maxResourceBytes?: number;
+  /** Local demo only: allow http://127.0.0.1 merchants. Never enable for a real agent. */
+  allowPrivateHosts?: boolean;
   log?: (msg: string, detail?: unknown) => void;
 }
 
@@ -71,6 +74,7 @@ export class KerbAgent {
       fetchImpl: fetch,
       deadlineSec: 300,
       maxResourceBytes: 8_192,
+      allowPrivateHosts: false,
       log: () => undefined,
       ...opts,
     } as KerbAgent['o'];
@@ -128,7 +132,12 @@ export class KerbAgent {
         chain: this.o.walletClient.chain,
         account: this.o.walletClient.account,
       });
-      const receipt = await this.o.publicClient.waitForTransactionReceipt({ hash: txHash });
+      let receipt;
+      try {
+        receipt = await this.o.publicClient.waitForTransactionReceipt({ hash: txHash, timeout: 120_000 });
+      } catch {
+        throw new KerbAdapterError('TX_UNCONFIRMED', txHash);
+      }
       if (receipt.status !== 'success') throw new KerbAdapterError('TX_REVERTED', txHash);
       const [ev] = parseEventLogs({ abi: KerbVaultAbi, eventName: 'SpendSettled', logs: receipt.logs });
       if (!ev) throw new KerbAdapterError('NO_EVENT', txHash);
@@ -137,52 +146,88 @@ export class KerbAgent {
   }
 
   /** High-level b402 flow used by kerb_spend_b402. */
+  /**
+   * High-level b402 flow used by kerb_spend_b402.
+   * At most ONE on-chain spend per call. After a spend tx is broadcast, this method never pays again and never
+   * mints a new h402 for the same request: any merchant refusal, network error, or unconfirmed receipt is handed
+   * to the human as APPROVAL_NEEDED with the txHash.
+   */
   async payB402(url: string, purposeHash: Hex, maxExpectedPrice: bigint): Promise<SpendOutcome> {
     const reqId = randomUUID();
-    const endpoint = PriceGuard.endpointKey(url);
     const record = async (status: SpendStatus, extra: { reason?: string; txHash?: Hex; settledHandle?: Hex } = {}) => {
       await this.o.store.addSpend({ reqId, createdAt: new Date().toISOString(), url, purposeHash, status, ...extra });
     };
     const escalate = async (reason: string, txHash?: Hex) => {
-      await record('APPROVAL_NEEDED', { reason, txHash });
-      await this.o.escalation?.notify({ reqId, compartment: this.o.compartment, reason, txHash }).catch((e) => this.o.log('escalation failed', e));
+      await record('APPROVAL_NEEDED', { reason, ...(txHash ? { txHash } : {}) });
+      await this.o.escalation?.notify({ reqId, compartment: this.o.compartment, reason, ...(txHash ? { txHash } : {}) }).catch((e) => this.o.log('escalation failed', e));
       return { status: 'APPROVAL_NEEDED' as const, reqId, ...(txHash ? { txHash } : {}) };
     };
+    const deferred = async (reason: string) => {
+      await record('DEFERRED', { reason }).catch(() => undefined);
+      return { status: 'DEFERRED' as const, reqId };
+    };
 
+    // ---- before any payment: everything here may fail safely (no money moved)
+    let inv: Invoice;
+    let endpoint: string;
+    let price: bigint;
     try {
-      const first = await this.o.fetchImpl(url);
-      if (first.status !== 402) {
+      const safe = await assertSafeUrl(url, { allowPrivateHosts: this.o.allowPrivateHosts });
+      endpoint = PriceGuard.endpointKey(safe.href);
+      const first = await this.o.fetchImpl(safe.href, { redirect: 'manual' });
+      if (first.status === 200) {
         await record('SETTLED', { reason: 'NO_PAYMENT_REQUIRED' });
         return { status: 'SETTLED', reqId, resource: await this.clip(first) };
       }
-      const inv: Invoice = parseInvoice(await first.json());
-      const price = BigInt(inv.price);
-      const verdict = this.o.priceGuard.check(endpoint, price, maxExpectedPrice);
-      if (!verdict.ok) return await escalate(`PRICE_GUARD_${verdict.reason}`);
-      if (!this.o.vendors.get(inv.recipient, inv.catId)) return await escalate('UNKNOWN_VENDOR');
+      if (first.status !== 402) return await deferred(first.status >= 300 && first.status < 400 ? 'REDIRECT_REFUSED' : `HTTP_${first.status}`);
+      inv = parseInvoice(await first.json());
+      price = BigInt(inv.price);
+    } catch (e) {
+      this.o.log('payB402 pre-payment failure', e);
+      return await deferred(e instanceof UrlRejected ? e.code : 'PRE_PAYMENT_ERROR');
+    }
+    const verdict = this.o.priceGuard.check(endpoint, price, maxExpectedPrice);
+    if (!verdict.ok) return await escalate(`PRICE_GUARD_${verdict.reason}`);
+    if (!this.o.vendors.get(inv.recipient, inv.catId)) return await escalate('UNKNOWN_VENDOR');
+    try {
       if (inv.chainId !== (await this.o.publicClient.getChainId())) return await escalate('WRONG_CHAIN');
+    } catch {
+      return await deferred('RPC_ERROR');
+    }
 
-      const { txHash, settledHandle } = await this.spendOnChain({ recipient: inv.recipient, catId: inv.catId, amount: price, h402: invoiceHash(inv) });
+    // ---- the single payment attempt
+    let txHash: Hex;
+    let settledHandle: Hex;
+    try {
+      ({ txHash, settledHandle } = await this.spendOnChain({ recipient: inv.recipient, catId: inv.catId, amount: price, h402: invoiceHash(inv) }));
+    } catch (e) {
+      this.o.log('payB402 spend failure', e);
+      if (e instanceof KerbAdapterError && e.txHash) {
+        // reverted (no money moved, h402 not consumed) or unconfirmed (outcome unknown): never retry automatically
+        return e.code === 'TX_REVERTED' ? await deferred('TX_REVERTED') : await escalate('TX_UNCONFIRMED', e.txHash);
+      }
+      return await deferred(e instanceof KerbAdapterError ? e.code : 'SEND_ERROR');
+    }
 
-      const second = await this.o.fetchImpl(url, { headers: { [HEADER_INVOICE]: inv.invoiceId, [HEADER_TX]: txHash } });
+    // ---- after payment: one confirmation request, no retry, no second spend
+    try {
+      const second = await this.o.fetchImpl(endpoint, { redirect: 'manual', headers: { [HEADER_INVOICE]: inv.invoiceId, [HEADER_TX]: txHash } });
       if (second.status === 200) {
         this.o.priceGuard.accept(endpoint, price);
         await this.o.store.setPriceGuard(this.o.priceGuard.snapshot());
         await record('SETTLED', { txHash, settledHandle });
         return { status: 'SETTLED', txHash, reqId, resource: await this.clip(second) };
       }
-      // Paid 0 on-chain (policy blocked) or merchant could not verify: hand to the human.
       return await escalate('NOT_SETTLED', txHash);
     } catch (e) {
-      this.o.log('payB402 deferred', e);
-      await record('DEFERRED', { reason: e instanceof KerbAdapterError ? e.code : 'ERROR' }).catch(() => undefined);
-      return { status: 'DEFERRED', reqId };
+      this.o.log('payB402 confirmation failure', e);
+      return await escalate('MERCHANT_UNREACHABLE_AFTER_PAYMENT', txHash);
     }
   }
 
+  /** Merchant body only (UNTRUSTED external data), at most maxResourceBytes UTF-8 bytes. */
   private async clip(r: Response): Promise<string> {
-    const text = await r.text();
-    return text.length > this.o.maxResourceBytes ? text.slice(0, this.o.maxResourceBytes) : text;
+    return clipUtf8(await r.text(), this.o.maxResourceBytes);
   }
 }
 

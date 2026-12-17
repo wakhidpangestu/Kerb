@@ -20,6 +20,11 @@ import { JsonStore } from '../../adapter/src/store.ts';
 import { VendorBook } from '../../adapter/src/vendorBook.ts';
 import { createKerbMcpServer } from './server.ts';
 
+// kerb-mcp is agent-side. It must never hold the owner's key, the owner's decrypt permit, or other parties' keys.
+// If the launching environment carries them (e.g. a shared .env), drop them before anything else runs.
+const FOREIGN_SECRETS = ['OWNER_VIEWER_PRIVATE_KEY', 'OWNER_PRIVATE_KEY', 'DEPLOYER_PRIVATE_KEY', 'MERCHANT_PRIVATE_KEY', 'OWNER_API_TOKEN'];
+for (const k of FOREIGN_SECRETS) delete process.env[k];
+
 function need(name: string): string {
   const v = process.env[name];
   if (!v) throw new Error(`missing env ${name}`);
@@ -50,6 +55,8 @@ const agent = new KerbAgent({
     ...(process.env.KERB_MAX_PRICE_JUMP_BPS ? { maxPriceJumpBps: Number(process.env.KERB_MAX_PRICE_JUMP_BPS) } : {}),
     initial: Object.fromEntries(Object.entries(store.priceGuard).map(([k, v]) => [k, BigInt(v)])),
   }),
+  // Demo only: lets the agent reach a merchant on 127.0.0.1. Never set for a real deployment.
+  allowPrivateHosts: process.env.KERB_ALLOW_PRIVATE_HOSTS === '1',
   log: (m, d) => console.error(`[kerb-mcp] ${m}`, d instanceof Error ? d.message : ''),
 });
 

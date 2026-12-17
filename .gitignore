@@ -6,3 +6,6 @@ artifacts/
 cache/
 types/
 coverage/
+
+.kerb/
+deployments/*.local.json

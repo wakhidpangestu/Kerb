@@ -9,6 +9,8 @@ import { SerialQueue } from '../packages/adapter/src/nonceQueue.ts';
 import { PriceGuard } from '../packages/adapter/src/priceGuard.ts';
 import { JsonStore, assertNoSecrets } from '../packages/adapter/src/store.ts';
 import { VendorBook } from '../packages/adapter/src/vendorBook.ts';
+import { pickHandle } from '../packages/adapter/src/crypto.ts';
+import { assertSafeUrl, clipUtf8, isPrivateIp } from '../packages/adapter/src/urlGuard.ts';
 
 void describe('adapter: deterministic price guard (Patch 6)', function () {
   const ep = PriceGuard.endpointKey('https://api.example.com/v1/data?q=1');
@@ -87,5 +89,38 @@ void describe('adapter: b402 invoice + vendor book', function () {
     const b = new VendorBook([{ recipient: r, catId: 1, salt: `0x${'01'.repeat(32)}` }]);
     assert.ok(b.get(r.toUpperCase().replace('0X', '0x') as `0x${string}`, 1));
     assert.throws(() => b.add({ recipient: r, catId: 2, salt: '0x01' }));
+  });
+});
+
+void describe('adapter: Phase 3 hardening units', function () {
+  void it('decrypt result lookup is case-insensitive', function () {
+    const h = `0x${'Ab'.repeat(32)}` as const;
+    assert.equal(pickHandle({ [h.toUpperCase().replace('0X', '0x')]: 5n }, h), 5n);
+    assert.equal(pickHandle({ [h.toLowerCase()]: true }, h), true);
+    assert.equal(pickHandle({}, h), undefined);
+  });
+  void it('private ranges are detected', function () {
+    for (const ip of ['127.0.0.1', '10.1.2.3', '172.16.0.1', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '::1', 'fd00::1', 'fe80::1', '::ffff:127.0.0.1']) {
+      assert.equal(isPrivateIp(ip), true, ip);
+    }
+    for (const ip of ['8.8.8.8', '1.1.1.1', '2606:4700:4700::1111']) assert.equal(isPrivateIp(ip), false, ip);
+  });
+  void it('assertSafeUrl: scheme, credentials, literal private IPs; public IP literal passes', async function () {
+    await assert.rejects(assertSafeUrl('ftp://8.8.8.8/x'));
+    await assert.rejects(assertSafeUrl('https://a:b@8.8.8.8/x'));
+    await assert.rejects(assertSafeUrl('http://127.0.0.1/x'));
+    assert.equal((await assertSafeUrl('https://8.8.8.8/x')).hostname, '8.8.8.8');
+    assert.equal((await assertSafeUrl('http://127.0.0.1/x', { allowPrivateHosts: true })).hostname, '127.0.0.1');
+  });
+  void it('resource clip is by UTF-8 bytes and never splits a code point', function () {
+    const s = 'é'.repeat(5000); // 2 bytes each
+    const c = clipUtf8(s, 8192);
+    assert.ok(Buffer.byteLength(c, 'utf8') <= 8192);
+    assert.equal(c, 'é'.repeat(4096));
+    assert.equal(clipUtf8('😀😀', 5), '😀');
+  });
+  void it('kerb-mcp entry point never references owner/deployer/merchant keys or a decryptor', async function () {
+    const src = (await readFile(new URL('../packages/mcp/src/main.ts', import.meta.url), 'utf8')).replace(/^.*FOREIGN_SECRETS.*$/gm, '');
+    assert.equal(/OWNER|DEPLOYER|MERCHANT_PRIVATE|zamaDecryptor|decryptValues|Decryptor/.test(src), false);
   });
 });

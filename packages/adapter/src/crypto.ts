@@ -23,6 +23,13 @@ export interface ZamaSdkLike {
   };
 }
 
+/** Case-insensitive lookup of a handle in the SDK's decrypt result record. */
+export function pickHandle<T>(record: Record<string, T>, handle: Hex): T | undefined {
+  const want = handle.toLowerCase();
+  for (const [k, v] of Object.entries(record)) if (k.toLowerCase() === want) return v;
+  return undefined;
+}
+
 const toHex = (v: Hex | Uint8Array): Hex => (typeof v === 'string' ? v : (`0x${Buffer.from(v).toString('hex')}` as Hex));
 
 export function zamaEncryptor(sdk: ZamaSdkLike): Encryptor {
@@ -38,13 +45,13 @@ export function zamaDecryptor(sdk: ZamaSdkLike): Decryptor {
   return {
     async decryptU64(handle, contractAddress) {
       const r = await sdk.decryption.decryptValues([{ encryptedValue: handle, contractAddress }]);
-      const v = r[handle] ?? r[handle.toLowerCase()];
+      const v = pickHandle(r, handle);
       if (typeof v !== 'bigint') throw new Error('decryption returned no uint64 for handle');
       return v;
     },
     async decryptBool(handle, contractAddress) {
       const r = await sdk.decryption.decryptValues([{ encryptedValue: handle, contractAddress }]);
-      const v = r[handle] ?? r[handle.toLowerCase()];
+      const v = pickHandle(r, handle);
       if (typeof v !== 'boolean') throw new Error('decryption returned no bool for handle');
       return v;
     },

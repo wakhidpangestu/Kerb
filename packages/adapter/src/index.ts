@@ -8,3 +8,4 @@ export * from './store.ts';
 export * from './vendorBook.ts';
 export { KerbVaultAbi } from './abi/KerbVault.ts';
 export { SaltedVendorGateAbi } from './abi/SaltedVendorGate.ts';
+export * from './urlGuard.ts';

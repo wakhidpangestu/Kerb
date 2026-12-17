@@ -9,9 +9,14 @@ MCP server that lets an AI agent pay for HTTP 402 resources through a `KerbVault
 | `kerb_spend_b402` | `url` (http/https), `purposeHash` (bytes32), `maxExpectedPrice` (integer base units, string) | `{ status: "SETTLED" \| "APPROVAL_NEEDED" \| "DEFERRED", txHash?, reqId?, resource? }` |
 | `kerb_status` | `compartmentId` (bytes32) | `{ active, cooldownSec, nextNonce }` |
 
-`kerb_open_escrow` is **CORE_EXT** (not built in this sprint) and is not registered.
+Exactly **2 live tools**. `kerb_open_escrow` is **ROADMAP** (not built) and is not registered.
 
-What the LLM never receives, even on errors: per-tx cap, daily budget, spent counter, freeze/pause flags, vendor list, salts, keys. Each call returns one status value, so each call still tells the agent something (paid or not). That is bounded feedback, not zero bits. `resource` is the merchant's response body (max 8 KB), never Kerb policy data. Tested in `test/11-mcp-zero-leak.test.ts` and `test/12-integration.test.ts`.
+What the LLM never receives, even on errors: per-tx cap, daily budget, spent counter, freeze/pause flags, vendor list, salts, keys. Each call returns one status value, so each call still tells the agent something (paid or not). That is bounded feedback, not zero bits. `resource` is the merchant's response body, capped at **8192 UTF-8 bytes** (clipped on a code-point boundary). It is **UNTRUSTED external data**: the tool description and a text prefix tell the model to treat it as data, not instructions. It never carries Kerb error messages, limits, budgets, salts or flags.
+
+### Payment safety (adapter)
+- One payment attempt per call. After a tx has been sent, the adapter never retries with a new `h402`: a merchant refusal or network failure after payment returns `APPROVAL_NEEDED` with the `txHash` for the owner to reconcile.
+- Before paying: only `http`/`https`, no URL credentials, DNS-resolved private/loopback/link-local addresses refused, and redirects refused (`fetch` with `redirect: "manual"`).
+- `KERB_ALLOW_PRIVATE_HOSTS=1` disables the private-address check. **Demo only** (local merchants on 127.0.0.1); never set it in production. Tested in `test/11-mcp-zero-leak.test.ts` and `test/12-integration.test.ts`.
 
 ## Setup (about 5 minutes once the vault is deployed)
 
@@ -42,7 +47,13 @@ What the LLM never receives, even on errors: per-tx cap, daily budget, spent cou
    ```
 4. Ask the agent: "Call kerb_status for compartment 0x…". It should answer `active: true`.
 
-Status of this README: the stdio entry point (`src/main.ts`) typechecks against `@zama-fhe/sdk@3.9.2` but has **not yet been run against Chain 97** from a real MCP client. That end-to-end run is part of Phase 3; this note will be replaced with the tested result.
+Status: the stdio entry point is exercised end to end by `scripts/demo-unprotected-vs-kerb.ts` (MCP `StdioClientTransport`, real Chain 97). Results are in `deployments/bsc-testnet-proof.json` once that script has run; until then treat the live path as untested.
 
 ## Trust boundary (A_mem)
 The agent key and vendor salts live in the kerb-mcp process. The LLM sees neither. Someone with full OS or container access to that process can read them, so run kerb-mcp outside the agent's tool sandbox (separate user or container). The agent key holds gas only; it cannot change policy, since policy changes need the owner's Passkey.
+
+## What kerb-mcp never loads
+`src/main.ts` reads only `AGENT_PRIVATE_KEY`. At startup it deletes `OWNER_VIEWER_PRIVATE_KEY`, `OWNER_PRIVATE_KEY`, `DEPLOYER_PRIVATE_KEY`, `MERCHANT_PRIVATE_KEY` and `OWNER_API_TOKEN` from its environment, and it builds no Decryptor, so it cannot decrypt any policy handle (the agent address also holds no ACL). A unit test checks the source for this.
+
+## Owner watcher / API
+`packages/api` (decrypt of frozen/paused flags, escalations, SSE) needs the owner-viewer key and decrypt permit. It is an **owner self-hosted service**: run it on the owner's machine, never in the agent's process or sandbox, and never expose it without `OWNER_API_TOKEN`.
