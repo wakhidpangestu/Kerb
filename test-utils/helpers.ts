@@ -283,3 +283,19 @@ export async function standard(opts: { maxPerTx?: bigint; daily?: bigint; cooldo
   await f.allowVendor(K1, ROOT, wallets.merchant.account.address, 1, SALT);
   return { ...f, cfg };
 }
+
+/** Adapter-facing crypto backed by the Hardhat FHEVM plugin (mock). Same interfaces the Zama SDK backs in production. */
+export function mockCrypto(fhevm: Awaited<ReturnType<typeof setup>>['fhevm'], user: Address) {
+  return {
+    encryptor: {
+      async encryptU64(value: bigint, contractAddress: Address, userAddress: Address) {
+        const r = await fhevm.helpers.encryptUint64({ value, contractAddress, userAddress });
+        return { handle: r.externalEuint64 as Hex, inputProof: r.inputProof as Hex };
+      },
+    },
+    decryptor: {
+      decryptU64: (handle: Hex, contractAddress: Address) => fhevm.helpers.decryptUint64({ euint64: handle, contractAddress, userAddress: user }),
+      decryptBool: (handle: Hex, contractAddress: Address) => fhevm.helpers.decryptBool({ ebool: handle, contractAddress, userAddress: user }),
+    },
+  };
+}

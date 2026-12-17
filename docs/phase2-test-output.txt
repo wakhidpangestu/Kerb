@@ -1,0 +1,61 @@
+    ✔ deposit credits the amount actually transferred (insufficient deposit moves encrypted 0) (1494ms)
+    ✔ happy path: allowlisted vendor, within caps -> merchant decrypts the exact amount (316ms)
+    ✔ amount > L_tx: pays 0 and latches encFrozen immediately; later valid spends pay 0 (350ms)
+    ✔ soft cap: frozen stays false, softPaused latches, clears on epoch rollover (532ms)
+    ✔ hard freeze is NOT cleared by epoch rollover; Passkey unfreeze clears it (404ms)
+    ✔ cross-compartment isolation: k1 frozen, k2 keeps working (407ms)
+    ✔ uint64 overflow is caught by FHESafeMath.tryAdd -> soft pause, no wrap-around (332ms)
+    ✔ treasury shortfall: token moves encrypted 0, budget counts the authorized amount (fails closed) (265ms)
+    ✔ wrong salt: no revert, no transfer, encFrozen latched, zero settled handle (213ms)
+    ✔ non-allowlisted recipient: caught -> frozen, no revert (220ms)
+    ✔ malicious gate (reverting): caught -> frozen, spend tx does not revert (265ms)
+    ✔ malicious gate (gas-burning): caught -> frozen, spend tx does not revert (277ms)
+    ✔ malicious gate (empty-return): caught -> frozen, spend tx does not revert (259ms)
+    ✔ malicious gate (long-return): caught -> frozen, spend tx does not revert (250ms)
+    ✔ malicious gate (returns 2): caught -> frozen, spend tx does not revert (249ms)
+    ✔ control: an always-true gate settles (proves the gate path is what decides) (300ms)
+    ✔ expired deadline reverts (224ms)
+    ✔ nonce replay reverts (280ms)
+    ✔ h402 replay reverts (domain-separated per compartment) (286ms)
+    ✔ cooldown violation reverts (351ms)
+    ✔ only the compartment agent can spend (214ms)
+    ✔ emergency pause blocks every compartment at Layer 3, unpause restores (297ms)
+    ✔ agent cannot change policy: configureSession without the Passkey reverts (229ms)
+    ✔ spend on an unconfigured compartment reverts (213ms)
+    ✔ agentSigner has no ACL on any policy/state handle; owner has all; vault keeps its own (274ms)
+    ✔ agent cannot user-decrypt a policy handle (229ms)
+    ✔ settled handle: recipient + owner allowed; agent and other merchants not (259ms)
+    ✔ auditor sees only settled amounts of spends made after the grant (356ms)
+    ✔ source contains no makePubliclyDecryptable and no allow(…, agentSigner)
+    ✔ UP=1 and UV=1 passes; every malformed variant fails (124ms)
+    ✔ adminNonce replay: the same signed unfreeze cannot be used twice (287ms)
+    ✔ a signature for one action cannot authorize another (selector + params bound) (244ms)
+    ✔ rotatePasskey: old key stops working, new key works (260ms)
+    [measured, local EDR] verifier.verify gas estimate = 51236; 0x100 returned 0x (empty)
+    ✔ reports verify gas on this network (native 0x100 if present, else OZ Solidity fallback) (135ms)
+    [measured, local EDR mock] gasUsed: {"accepted":2416712,"soft":2356997,"hard":2357021,"frozenAgain":2337088}
+    log counts: 43, 43, 43, 43
+    max-min spread (mock, includes CleartextDB zero/nonzero SSTOREs) = 79624 gas
+    ✔ accepted / soft-paused / hard-frozen / already-frozen use one code path and one event shape (654ms)
+    ✔ seed 7: S_k <= L_day, frozen => settled 0, agent never on ACL, frozen survives rollover (1809ms)
+    ✔ seed 1337: S_k <= L_day, frozen => settled 0, agent never on ACL, frozen survives rollover (2245ms)
+    ✔ seed 20261217: S_k <= L_day, frozen => settled 0, agent never on ACL, frozen survives rollover (2088ms)
+    ✔ fixed-price API never trips (no MAD / zero-spread division)
+    ✔ price above maxExpectedPrice escalates
+    ✔ jump beyond maxPriceJumpBps over last accepted escalates; within passes
+    ✔ endpoint key ignores query string
+    ✔ rejects secret-looking keys anywhere in a record
+    ✔ persists spend log + price-guard state without secrets
+    ✔ runs jobs for one wallet strictly in order, even if one fails
+    ✔ parses only well-formed invoices
+    ✔ vendor book rejects non-32-byte salts and is case-insensitive on recipient
+    ✔ exposes exactly kerb_spend_b402 and kerb_status (kerb_open_escrow is CORE_EXT, not registered)
+    ✔ a backend that tries to leak policy numbers is cut down to the strict schema
+    ✔ errors carrying policy numbers never reach the LLM
+    ✔ valid outputs conform exactly to the declared schemas
+    ✔ input validation rejects non-http URLs and non-integer prices
+    ✔ within policy: SETTLED, merchant verified payment by decrypting with its own key (285ms)
+    ✔ price guard: above maxExpectedPrice -> APPROVAL_NEEDED, no transaction sent (213ms)
+    ✔ injected over-limit price (agent agrees, policy does not): on-chain pays 0, freezes, escalates FROZEN (300ms)
+    ✔ ACL inspector: public/agent/merchant see no policy plaintext; owner (token) sees all (404ms)
+    ✔ kerb-mcp over the real adapter: SETTLED with only {status, txHash, reqId, resource} (278ms)

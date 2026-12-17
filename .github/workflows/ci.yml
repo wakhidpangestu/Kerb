@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.5
+          cache: npm
+      - run: npm ci
+      - name: Compile contracts
+        run: npm run compile
+      - name: ABI export is up to date
+        run: node scripts/export-abi.ts && git diff --exit-code packages/adapter/src/abi
+      - name: Typecheck (strict)
+        run: npm run build:ts
+      - name: Tests (contracts mock FHEVM, adapter, kerb-mcp zero-leak, API, E2E)
+        run: npm test

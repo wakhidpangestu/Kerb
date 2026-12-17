@@ -5,7 +5,9 @@
     "compile": "hardhat build",
     "test": "hardhat test",
     "build:ts": "tsc --project tsconfig.json --noEmit",
-    "clean": "rimraf ./artifacts ./cache ./coverage ./dist"
+    "clean": "rimraf ./artifacts ./cache ./coverage ./dist",
+    "export-abi": "node scripts/export-abi.ts",
+    "mcp": "node packages/mcp/src/main.ts"
   },
   "overrides": {
     "@openzeppelin/confidential-contracts": {
@@ -15,10 +17,12 @@
   },
   "dependencies": {
     "@fhevm/solidity": "0.14.9",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@openzeppelin/confidential-contracts": "0.5.3",
     "@openzeppelin/contracts": "5.6.1",
     "@zama-fhe/sdk": "3.9.2",
-    "encrypted-types": "^0.0.4"
+    "encrypted-types": "^0.0.4",
+    "zod": "4.6.7"
   },
   "private": true,
   "type": "module",
