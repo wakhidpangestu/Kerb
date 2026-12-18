@@ -2,49 +2,81 @@
 @import '@fontsource-variable/space-grotesk';
 @import '@fontsource-variable/jetbrains-mono';
 
+/* Kerb brand system: obsidian, gunmetal, brushed silver, ice-diamond core, ember for blocked. */
 @theme {
   --font-sans: 'Space Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'JetBrains Mono Variable', ui-monospace, Consolas, monospace;
-  --color-ink: #050706;
-  --color-ink-2: #080b09;
-  --color-ink-3: #0c110e;
-  --color-line: #1a241e;
-  --color-line-2: #243128;
-  --color-fg: #f2f5f3;
-  --color-mute: #7c8b82;
-  --color-dim: #4d5a52;
-  --color-acid: #9ef01a;
-  --color-acid-2: #b4f000;
-  --color-signal: #ff4d4f;
-  --color-amber: #f5b83d;
+  --color-ink: #050608;
+  --color-ink-2: #0a0c10;
+  --color-ink-3: #11141a;
+  --color-line: #1d2129;
+  --color-line-2: #3e4552;
+  --color-fg: #f2f4f8;
+  --color-mute: #9ba3b2;
+  --color-dim: #666e7c;
+  --color-plat: #dce2ec;
+  --color-ice: #f8fafc;
+  --color-ok: #e2e6ee;
+  --color-ok-bg: #141820;
+  --color-ok-line: #3a4250;
+  --color-ember: #e05a47;
+  --color-ember-2: #c94a3b;
+  --color-champ: #c9a978;
   --radius-sm: 2px;
 }
 
 html { scroll-behavior: smooth; scroll-padding-top: 6rem; }
-body { background: var(--color-ink); color: var(--color-fg); font-feature-settings: 'tnum' 1, 'ss01' 1; }
-::selection { background: var(--color-acid); color: var(--color-ink); }
+body { background: var(--color-ink); color: var(--color-fg); font-feature-settings: 'tnum' 1; }
+::selection { background: var(--color-plat); color: #07090c; }
 
 .num { font-variant-numeric: tabular-nums; }
 
-/* hairline grid texture, hero only */
-.hero-grid {
-  background-image:
-    linear-gradient(to right, rgb(26 36 30 / 0.55) 1px, transparent 1px),
-    linear-gradient(to bottom, rgb(26 36 30 / 0.55) 1px, transparent 1px);
-  background-size: 48px 48px;
-  mask-image: radial-gradient(ellipse 70% 80% at 30% 40%, #000 30%, transparent 75%);
+.chrome {
+  background: linear-gradient(180deg, #ffffff 0%, #bac2cf 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
-.hero-glow { background: radial-gradient(40rem 22rem at 22% 45%, rgb(158 240 26 / 0.13), transparent 70%); }
+
+.btn-metal {
+  background: linear-gradient(180deg, #f5f7fa 0%, #c3cad6 100%);
+  color: #07090c;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.7), inset 0 -1px 0 rgb(0 0 0 / 0.18);
+}
+.btn-metal:hover { background: linear-gradient(180deg, #ffffff 0%, #d0d6e0 100%); }
+
+.silver-rim {
+  padding: 1px;
+  background: linear-gradient(135deg, #8f98a8 0%, #313742 50%, #c6cdd8 100%);
+}
+
+/* hero: banner faded into obsidian on left, top and bottom, so no image edge is visible */
+.hero-art {
+  -webkit-mask-image:
+    linear-gradient(to right, transparent 0%, #000 38%),
+    linear-gradient(to bottom, transparent 0%, #000 18%, #000 78%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to right, transparent 0%, #000 38%),
+    linear-gradient(to bottom, transparent 0%, #000 18%, #000 78%, transparent 100%);
+  mask-composite: intersect;
+}
+.hero-glow { background: radial-gradient(34rem 18rem at 70% 52%, rgb(216 228 246 / 0.08), transparent 70%); }
+
+/* ice-diamond hairline: the banner's horizontal lens flare */
+.ice-line {
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, rgb(248 250 252 / 0.08) 20%, #f8fafc 50%, rgb(248 250 252 / 0.08) 80%, transparent 100%);
+  box-shadow: 0 0 18px 1px rgb(216 228 246 / 0.25);
+}
 
 @keyframes ticker { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 .ticker { animation: ticker 48s linear infinite; }
 .ticker:hover { animation-play-state: paused; }
-@keyframes blink { 50% { opacity: 0.25; } }
+@keyframes blink { 50% { opacity: 0.3; } }
 .live-dot { animation: blink 1.6s steps(2, start) infinite; }
-@keyframes dash { to { stroke-dashoffset: -24; } }
-.flow { stroke-dasharray: 4 8; animation: dash 1.2s linear infinite; }
 
 @media (prefers-reduced-motion: reduce) {
-  .ticker, .live-dot, .flow { animation: none; }
+  .ticker, .live-dot { animation: none; }
   html { scroll-behavior: auto; }
 }

@@ -52,9 +52,9 @@ export default function App() {
 // ------------------------------------------------------------------ nav
 function Logo() {
   return (
-    <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden>
-      <path d="M3 3h4v7.2L14.2 3H20l-8 8 8.5 10H15l-8-9.6V21H3z" fill="currentColor" />
-    </svg>
+    <span className="silver-rim inline-block rounded-md">
+      <img src="/kerb-logo-256.png" alt="" width={26} height={26} className="block h-[26px] w-[26px] rounded-[5px]" />
+    </span>
   );
 }
 
@@ -71,9 +71,9 @@ function Nav() {
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-ink/85 backdrop-blur-md">
       <div className="mx-auto flex h-14 max-w-[1280px] items-center gap-6 px-5">
-        <a href="#overview" className="flex items-center gap-2 text-acid">
+        <a href="#overview" className="flex items-center gap-2.5" aria-label="Kerb home">
           <Logo />
-          <span className="text-[15px] font-semibold tracking-tight text-fg">kerb</span>
+          <span className="text-[15px] font-semibold uppercase tracking-[0.18em] text-fg">Kerb</span>
         </a>
         <nav className="hidden items-center gap-1 lg:flex">
           {TABS.map(([t, h]) => (
@@ -84,7 +84,7 @@ function Nav() {
         </nav>
         <div className="ml-auto flex items-center gap-2">
           <span className="hidden items-center gap-2 whitespace-nowrap border border-line px-2.5 py-1 font-mono text-[11px] uppercase tracking-wider text-mute sm:inline-flex">
-            <span className="h-1.5 w-1.5 bg-acid live-dot" />
+            <span className="h-1.5 w-1.5 bg-ice shadow-[0_0_6px_rgb(216_228_246/0.8)] live-dot" />
             BSC Testnet · {CHAIN_ID}
           </span>
           <span
@@ -97,7 +97,7 @@ function Nav() {
             href={scanAddr(vault.address)}
             target="_blank"
             rel="noreferrer noopener"
-            className="inline-flex items-center gap-1.5 whitespace-nowrap bg-acid px-3 py-1.5 text-[13px] font-semibold text-ink transition-colors hover:bg-acid-2"
+            className="inline-flex items-center gap-1.5 btn-metal whitespace-nowrap rounded-sm px-3 py-1.5 text-[13px] font-semibold transition-colors"
           >
             View on BscScan <ArrowUpRight className="h-3.5 w-3.5" />
           </a>
@@ -109,12 +109,12 @@ function Nav() {
 
 // ------------------------------------------------------------------ ticker
 function Ticker() {
-  const items: [string, string, 'acid' | 'signal' | 'mute'][] = [
-    ['SETTLED', metrics.settledGas !== undefined ? `${fmtGas(metrics.settledGas)} gas` : 'n/a', 'acid'],
-    ['FROZEN', metrics.frozenGas !== undefined ? `${fmtGas(metrics.frozenGas)} gas (Δ ${delta !== undefined ? fmtGas(delta) : '?'})` : 'n/a', 'signal'],
-    ['WARM E2E', range(metrics.e2e), 'acid'],
-    ['MCP', `${mcpTools.length} LIVE TOOLS`, 'acid'],
-    ['CHECKS', `${passed}/${checks.length} PASS`, 'acid'],
+  const items: [string, string, 'plat' | 'ember' | 'mute'][] = [
+    ['SETTLED', metrics.settledGas !== undefined ? `${fmtGas(metrics.settledGas)} gas` : 'n/a', 'plat'],
+    ['FROZEN', metrics.frozenGas !== undefined ? `${fmtGas(metrics.frozenGas)} gas (Δ ${delta !== undefined ? fmtGas(delta) : '?'})` : 'n/a', 'ember'],
+    ['WARM E2E', range(metrics.e2e), 'plat'],
+    ['MCP', `${mcpTools.length} LIVE TOOLS`, 'plat'],
+    ['CHECKS', `${passed}/${checks.length} PASS`, 'plat'],
     ['HCU', 'NOT REPORTED', 'mute'],
     ['CONFIRM', range(metrics.confirm), 'mute'],
     ['COLD START', coldStart ? fmtS(coldStart.firstMs) : 'n/a', 'mute'],
@@ -123,7 +123,7 @@ function Ticker() {
     <div className="flex shrink-0 items-center" aria-hidden={!aria}>
       {items.map(([k, v, tone]) => (
         <span key={k} className="flex items-center gap-2 border-r border-line px-5 font-mono text-[11px] uppercase tracking-wider">
-          <span className={tone === 'acid' ? 'text-acid' : tone === 'signal' ? 'text-signal' : 'text-dim'}>{k}</span>
+          <span className={tone === 'plat' ? 'text-plat' : tone === 'ember' ? 'text-ember' : 'text-dim'}>{k}</span>
           <span className="num text-fg/85">{v}</span>
         </span>
       ))}
@@ -143,22 +143,24 @@ function Ticker() {
 function Hero() {
   return (
     <section id="overview" className="relative overflow-hidden border-b border-line">
+      <div className="pointer-events-none absolute inset-y-0 right-0 hidden w-[56%] lg:block" aria-hidden>
+        <img src="/kerb-banner-1500x500.jpg" alt="" className="hero-art h-full w-full object-cover object-[92%_center]" />
+      </div>
       <div className="hero-glow pointer-events-none absolute inset-0" />
-      <div className="hero-grid pointer-events-none absolute inset-0" />
-      <div className="relative mx-auto grid max-w-[1280px] gap-12 px-5 py-16 md:py-24 lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
+      <div className="relative mx-auto grid max-w-[1280px] gap-12 px-5 py-16 md:py-24 lg:min-h-[560px] lg:grid-cols-[1fr_1fr] lg:items-center">
         <div>
-          <p className="mb-5 font-mono text-[11px] uppercase tracking-[0.2em] text-acid">// spending firewall for ai agents</p>
-          <h1 className="max-w-[14ch] text-[44px] font-semibold leading-[0.95] tracking-[-0.035em] sm:text-[64px] lg:text-[76px]">
-            Spend in private. <span className="text-mute">Block in real time.</span>
+          <p className="mb-5 font-mono text-[11px] uppercase tracking-[0.2em] text-plat">// spending firewall for ai agents</p>
+          <h1 className="max-w-[15ch] text-[44px] font-semibold leading-[0.95] tracking-[-0.035em] sm:text-[64px] lg:text-[60px] xl:text-[76px]">
+            <span className="chrome">Spend in private.</span> <span className="chrome opacity-70">Block in real time.</span>
           </h1>
           <p className="mt-6 max-w-[52ch] text-[17px] leading-relaxed text-mute">
             The agent's limits live on-chain as FHE ciphertexts. The agent never sees them, a prompt injection cannot raise them, and only the owner's Passkey can change them.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <a href="#ledger" className="group inline-flex items-center gap-2 bg-acid px-5 py-3 text-sm font-semibold text-ink transition-colors hover:bg-acid-2">
+            <a href="#ledger" className="btn-metal group inline-flex items-center gap-2 rounded-sm px-5 py-3 text-sm font-semibold transition-colors">
               Explore live proof <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
             </a>
-            <a href="#how" className="inline-flex items-center gap-2 border border-line-2 px-5 py-3 text-sm font-medium text-fg transition-colors hover:border-mute">
+            <a href="#how" className="inline-flex items-center gap-2 rounded-sm border border-line-2 px-5 py-3 text-sm font-medium text-fg transition-colors hover:border-mute">
               How Kerb works
             </a>
           </div>
@@ -168,8 +170,11 @@ function Hero() {
             ))}
           </div>
         </div>
-        <Diagram />
+        <div className="relative -mx-5 h-[220px] overflow-hidden sm:h-[280px] lg:hidden" aria-hidden>
+          <img src="/kerb-banner-1500x500.jpg" alt="" className="hero-art h-full w-full object-cover object-[78%_center]" />
+        </div>
       </div>
+      <div className="ice-line absolute inset-x-0 bottom-0" />
     </section>
   );
 }
@@ -179,7 +184,7 @@ function AddrBadge({ name, address }: { name: string; address: string }) {
   return (
     <span className="inline-flex items-center gap-2 font-mono text-[11px]">
       <span className="text-dim">{name}</span>
-      <a href={scanAddr(address)} target="_blank" rel="noreferrer noopener" className="num text-fg/80 underline decoration-line-2 underline-offset-4 hover:text-acid hover:decoration-acid">
+      <a href={scanAddr(address)} target="_blank" rel="noreferrer noopener" className="num text-fg/80 underline decoration-line-2 underline-offset-4 hover:text-plat hover:decoration-plat">
         {short(address, 4)}
       </a>
       <button
@@ -191,75 +196,9 @@ function AddrBadge({ name, address }: { name: string; address: string }) {
           setTimeout(() => setOk(false), 1000);
         }}
       >
-        {ok ? <Check className="h-3 w-3 text-acid" /> : <Copy className="h-3 w-3" />}
+        {ok ? <Check className="h-3 w-3 text-plat" /> : <Copy className="h-3 w-3" />}
       </button>
     </span>
-  );
-}
-
-function Diagram() {
-  const node = (x: number, y: number, w: number, title: string, sub: string, accent = false) => (
-    <g transform={`translate(${x} ${y})`}>
-      <rect width={w} height="58" fill="#080B09" stroke={accent ? '#9EF01A' : '#243128'} strokeWidth="1" />
-      <text x="14" y="25" fill="#F2F5F3" fontFamily="Space Grotesk Variable" fontSize="15" fontWeight="600">
-        {title}
-      </text>
-      <text x="14" y="44" fill="#7C8B82" fontFamily="JetBrains Mono Variable" fontSize="10.5">
-        {sub}
-      </text>
-    </g>
-  );
-  return (
-    <figure className="relative mx-auto w-full max-w-[480px]" aria-label="Agent to kerb-mcp to KerbVault to cUSDCMock">
-      <svg viewBox="0 0 440 400" className="w-full">
-        <path className="flow" d="M110 78 V112" stroke="#7C8B82" strokeWidth="1" fill="none" />
-        <path className="flow" d="M110 170 V204" stroke="#7C8B82" strokeWidth="1" fill="none" />
-        <path className="flow" d="M110 290 V324" stroke="#9EF01A" strokeWidth="1" fill="none" />
-        <path d="M240 247 H222" stroke="#7C8B82" strokeWidth="1" strokeDasharray="2 3" fill="none" />
-        {node(20, 20, 180, 'AI agent', 'untrusted LLM · tools')}
-        {node(20, 112, 180, 'kerb-mcp', 'AGENT_PRIVATE_KEY only')}
-        <g transform="translate(20 204)">
-          <rect width="200" height="86" fill="#0C110E" stroke="#9EF01A" strokeWidth="1" />
-          <text x="14" y="26" fill="#F2F5F3" fontFamily="Space Grotesk Variable" fontSize="16" fontWeight="600">
-            KerbVault
-          </text>
-          <text x="14" y="46" fill="#9EF01A" fontFamily="JetBrains Mono Variable" fontSize="10.5">
-            FHE: L_tx · L_day · spent
-          </text>
-          <text x="14" y="64" fill="#7C8B82" fontFamily="JetBrains Mono Variable" fontSize="10.5">
-            frozen · softPaused (ebool)
-          </text>
-        </g>
-        {node(20, 324, 180, 'cUSDCMock', 'ERC-7984 confidential')}
-        <g transform="translate(240 214)">
-          <rect width="180" height="66" fill="#080B09" stroke="#243128" strokeWidth="1" />
-          <text x="14" y="26" fill="#F2F5F3" fontFamily="Space Grotesk Variable" fontSize="14" fontWeight="600">
-            Owner Passkey
-          </text>
-          <text x="14" y="46" fill="#7C8B82" fontFamily="JetBrains Mono Variable" fontSize="10.5">
-            RIP-7212 · 0x100
-          </text>
-        </g>
-        <text x="244" y="207" fill="#4D5A52" fontFamily="JetBrains Mono Variable" fontSize="9">
-          admin · unfreeze / configure
-        </text>
-        <g fontFamily="JetBrains Mono Variable" fontSize="9.5" fill="#4D5A52">
-          <text x="120" y="99">spend(url, maxPrice)</text>
-          <text x="120" y="191">encrypted amount</text>
-          <text x="120" y="311" fill="#9EF01A">
-            select(ok, amt, 0)
-          </text>
-        </g>
-        <g transform="translate(240 112)">
-          <text fill="#FF4D4F" fontFamily="JetBrains Mono Variable" fontSize="10">
-            × injected limit
-          </text>
-          <text y="16" fill="#4D5A52" fontFamily="JetBrains Mono Variable" fontSize="9.5">
-            agent can't read or raise caps
-          </text>
-        </g>
-      </svg>
-    </figure>
   );
 }
 
@@ -310,7 +249,7 @@ function How() {
         <div className="mt-8 grid border-l border-t border-line sm:grid-cols-2 lg:grid-cols-4">
           {steps.map(([n, t, d]) => (
             <div key={n} className="border-b border-r border-line p-5">
-              <div className="font-mono text-[11px] text-acid">{n}</div>
+              <div className="font-mono text-[11px] text-plat">{n}</div>
               <div className="mt-3 text-[16px] font-semibold tracking-tight">{t}</div>
               <p className="mt-2 text-[13.5px] leading-relaxed text-mute">{d}</p>
             </div>
@@ -421,7 +360,7 @@ function Ledger() {
           {showRefusal && (
             <div className="grid grid-cols-[1fr_auto] items-center gap-3 border-l-2 border-l-transparent px-3 py-3 lg:grid-cols-[36px_64px_minmax(0,1fr)_150px_56px_170px_72px_112px] xl:grid-cols-[44px_88px_minmax(0,1fr)_170px_72px_210px_86px_120px]">
               <span className="hidden font-mono text-[11px] text-dim lg:block">—</span>
-              <span className="hidden font-mono text-[10.5px] uppercase tracking-wider text-acid lg:block">after</span>
+              <span className="hidden font-mono text-[10.5px] uppercase tracking-wider text-plat lg:block">after</span>
               <span className="text-[13.5px]">Attacker as vendor, via adapter</span>
               <span>
                 <Pill b="DEFERRED" text="refused · no tx" />
@@ -442,17 +381,17 @@ function LedgerLine({ r, n }: { r: LedgerRow; n: number }) {
   const gas = BigInt(r.gasUsed);
   const pct = maxGas ? (Number(gas) / Number(maxGas)) * 100 : 0;
   const accent =
-    r.moment === 'drain' ? 'border-l-signal bg-signal/[0.05]' : r.moment === 'freeze' ? 'border-l-signal bg-signal/[0.035]' : r.moment === 'unfreeze' ? 'border-l-acid bg-acid/[0.04]' : 'border-l-transparent';
-  const barColor = r.badges.includes('drained') || r.badges.includes('frozen') ? 'bg-signal' : r.badges.includes('SETTLED') ? 'bg-acid' : r.badges.includes('softPaused') ? 'bg-amber' : 'bg-line-2';
+    r.moment === 'drain' ? 'border-l-ember bg-ember/[0.05]' : r.moment === 'freeze' ? 'border-l-ember bg-ember/[0.035]' : r.moment === 'unfreeze' ? 'border-l-ice bg-ice/[0.035]' : 'border-l-transparent';
+  const barColor = r.badges.includes('drained') || r.badges.includes('frozen') ? 'bg-ember' : r.badges.includes('SETTLED') ? 'bg-ok' : r.badges.includes('softPaused') ? 'bg-champ' : 'bg-line-2';
   const latency = r.e2e !== undefined ? `${fmtS(r.e2e)}` : r.sendToReceiptMs > 0 ? fmtS(r.sendToReceiptMs) : '—';
   return (
     <div className={`border-b border-l-2 border-b-line last:border-b-0 ${accent}`}>
       <div className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2 px-3 py-3 lg:grid-cols-[36px_64px_minmax(0,1fr)_150px_56px_170px_72px_112px] xl:grid-cols-[44px_88px_minmax(0,1fr)_170px_72px_210px_86px_120px]">
         <span className="num hidden font-mono text-[11px] text-dim lg:block">{String(n).padStart(2, '0')}</span>
-        <span className={`hidden font-mono text-[10.5px] uppercase tracking-wider lg:block ${r.side === 'before' ? 'text-signal' : 'text-acid'}`}>{r.side}</span>
+        <span className={`hidden font-mono text-[10.5px] uppercase tracking-wider lg:block ${r.side === 'before' ? 'text-ember' : 'text-plat'}`}>{r.side}</span>
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className={`font-mono text-[10px] uppercase tracking-wider lg:hidden ${r.side === 'before' ? 'text-signal' : 'text-acid'}`}>{r.side}</span>
+            <span className={`font-mono text-[10px] uppercase tracking-wider lg:hidden ${r.side === 'before' ? 'text-ember' : 'text-plat'}`}>{r.side}</span>
             <span className="truncate text-[13.5px] text-fg" title={r.label}>{r.label}</span>
           </div>
           {r.note && <p className="mt-0.5 truncate text-[12px] text-mute" title={r.note}>{r.note}</p>}
@@ -462,7 +401,7 @@ function LedgerLine({ r, n }: { r: LedgerRow; n: number }) {
             <Pill key={b} b={b} />
           ))}
         </div>
-        <span className={`num hidden text-right font-mono text-[12.5px] lg:block ${r.moment === 'drain' ? 'font-semibold text-signal' : 'text-fg/80'}`}>{r.amount ?? '—'}</span>
+        <span className={`num hidden text-right font-mono text-[12.5px] lg:block ${r.moment === 'drain' ? 'font-semibold text-ember' : 'text-fg/80'}`}>{r.amount ?? '—'}</span>
         <div className="col-span-2 flex items-center gap-3 lg:col-span-1 lg:pl-4">
           <div className="h-[3px] flex-1 bg-line">
             <div className={`h-full ${barColor}`} style={{ width: `${pct}%` }} />
@@ -477,16 +416,16 @@ function LedgerLine({ r, n }: { r: LedgerRow; n: number }) {
             {r.amount ? `${r.amount} USDC · ` : ''}
             {latency}
           </span>
-          <a href={r.bscscan || scanTx(r.txHash)} target="_blank" rel="noreferrer noopener" className="num inline-flex items-center gap-1 font-mono text-[12px] text-fg/80 hover:text-acid">
+          <a href={r.bscscan || scanTx(r.txHash)} target="_blank" rel="noreferrer noopener" className="num inline-flex items-center gap-1 font-mono text-[12px] text-fg/80 hover:text-plat">
             {short(r.txHash)} <ArrowUpRight className="h-3 w-3" />
           </a>
         </div>
       </div>
       {r.moment === 'freeze' && delta !== undefined && metrics.settledGas !== undefined && <DeltaCallout />}
       {r.moment === 'unfreeze' && (
-        <p className="px-3 pb-3 font-mono text-[11px] text-acid lg:pl-[124px] xl:pl-[146px]">↳ WebAuthn assertion verified on-chain via RIP-7212 (0x100). k1 resumes SETTLED on the next spend.</p>
+        <p className="px-3 pb-3 font-mono text-[11px] text-plat lg:pl-[124px] xl:pl-[146px]">↳ WebAuthn assertion verified on-chain via RIP-7212 (0x100). k1 resumes SETTLED on the next spend.</p>
       )}
-      {r.moment === 'drain' && <p className="px-3 pb-3 font-mono text-[11px] text-signal lg:pl-[124px] xl:pl-[146px]">↳ funds left the wallet. The limit lived in agent RAM, so the injection rewrote it.</p>}
+      {r.moment === 'drain' && <p className="px-3 pb-3 font-mono text-[11px] text-ember lg:pl-[124px] xl:pl-[146px]">↳ funds left the wallet. The limit lived in agent RAM, so the injection rewrote it.</p>}
     </div>
   );
 }
@@ -498,19 +437,19 @@ function DeltaCallout() {
   const w = (x: number) => `${((x - lo) / (fz - lo)) * 100}%`;
   return (
     <div className="grid gap-2 px-3 pb-3 font-mono text-[11px] lg:grid-cols-[1fr_320px] lg:pl-[124px] xl:pl-[146px]">
-      <p className="text-signal">↳ refused and frozen in one tx, without a revert. Gas is almost identical to a settled spend, so observers can barely tell the outcomes apart.</p>
+      <p className="text-ember">↳ refused and frozen in one tx, without a revert. Gas is almost identical to a settled spend, so observers can barely tell the outcomes apart.</p>
       <div className="space-y-1.5">
         <div className="flex items-center gap-2">
           <span className="w-14 text-dim">settled</span>
           <div className="h-[3px] flex-1 bg-line">
-            <div className="h-full bg-acid" style={{ width: w(s) }} />
+            <div className="h-full bg-ok" style={{ width: w(s) }} />
           </div>
           <span className="num w-[72px] text-right text-fg/80">{fmtGas(metrics.settledGas!)}</span>
         </div>
         <div className="flex items-center gap-2">
           <span className="w-14 text-dim">frozen</span>
           <div className="h-[3px] flex-1 bg-line">
-            <div className="h-full bg-signal" style={{ width: '100%' }} />
+            <div className="h-full bg-ember" style={{ width: '100%' }} />
           </div>
           <span className="num w-[72px] text-right text-fg/80">{fmtGas(metrics.frozenGas!)}</span>
         </div>
@@ -526,7 +465,7 @@ function WarmupNote() {
   if (!coldStart) return null;
   return (
     <div className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1 border border-line px-4 py-3 font-mono text-[11.5px]">
-      <span className="uppercase tracking-wider text-amber">warm-up</span>
+      <span className="uppercase tracking-wider text-champ">warm-up</span>
       <span className="text-mute">
         First FHE encrypt in a fresh process downloads the network key material: <span className="num text-fg">{fmtS(coldStart.firstMs)}</span> cold,{' '}
         <span className="num text-fg">{fmtS(coldStart.secondMs)}</span> after.
@@ -543,14 +482,14 @@ function WarmupNote() {
 }
 
 const PILL: Record<Badge, { cls: string; icon?: ReactNode; text: string }> = {
-  SETTLED: { cls: 'border-acid/50 text-acid', text: 'SETTLED' },
+  SETTLED: { cls: 'border-ok-line bg-ok-bg text-ok', text: 'SETTLED' },
   APPROVAL_NEEDED: { cls: 'border-line-2 text-fg/85', icon: <KeyRound className="h-3 w-3" />, text: 'APPROVAL_NEEDED' },
   DEFERRED: { cls: 'border-line-2 text-mute', text: 'DEFERRED' },
-  frozen: { cls: 'border-signal/60 bg-signal/10 text-signal', icon: <Lock className="h-3 w-3" />, text: 'FROZEN' },
-  softPaused: { cls: 'border-amber/50 text-amber', icon: <PauseCircle className="h-3 w-3" />, text: 'SOFT PAUSE' },
+  frozen: { cls: 'border-ember/60 bg-ember/10 text-ember', icon: <Lock className="h-3 w-3" />, text: 'FROZEN' },
+  softPaused: { cls: 'border-champ/50 text-champ', icon: <PauseCircle className="h-3 w-3" />, text: 'SOFT PAUSE' },
   success: { cls: 'border-line text-dim', text: 'setup' },
-  drained: { cls: 'border-signal bg-signal text-ink', icon: <ShieldAlert className="h-3 w-3" />, text: 'DRAINED' },
-  reverted: { cls: 'border-signal/60 text-signal', text: 'REVERTED' },
+  drained: { cls: 'border-ember bg-ember text-ink', icon: <ShieldAlert className="h-3 w-3" />, text: 'DRAINED' },
+  reverted: { cls: 'border-ember/60 text-ember', text: 'REVERTED' },
 };
 
 function Pill({ b, text }: { b: Badge; text?: string }) {
@@ -567,27 +506,27 @@ function Pill({ b, text }: { b: Badge; text?: string }) {
 function Technical() {
   return (
     <section className="mx-auto grid max-w-[1280px] gap-px border-x border-line bg-line lg:grid-cols-2">
-      <div id="mcp" className="bg-ink px-5 py-12">
+      <div id="mcp" className="min-w-0 bg-ink px-5 py-12">
         <SectionHead kicker="mcp surface" title={`kerb-mcp · ${mcpTools.length} live tools`} />
         <div className="mt-6 border border-line bg-ink-2 font-mono text-[12px] leading-[1.7]">
           <div className="flex items-center justify-between border-b border-line px-4 py-2 text-[10.5px] uppercase tracking-wider text-dim">
             <span>stdio · strict zod schemas</span>
             {mcpSpend?.txHash && (
-              <a href={scanTx(mcpSpend.txHash)} target="_blank" rel="noreferrer noopener" className="num text-acid hover:underline">
+              <a href={scanTx(mcpSpend.txHash)} target="_blank" rel="noreferrer noopener" className="num text-plat hover:underline">
                 live spend {short(mcpSpend.txHash)} ↗
               </a>
             )}
           </div>
           <pre className="overflow-x-auto px-4 py-4 text-fg/85">
-            <span className="text-acid">kerb_spend_b402</span>
+            <span className="text-plat">kerb_spend_b402</span>
             {'(\n'}
             {'  url: '}<span className="text-mute">"http(s)://…"</span>{',\n'}
             {'  purposeHash: '}<span className="text-mute">bytes32</span>{',\n'}
             {'  maxExpectedPrice: '}<span className="text-mute">"&lt;uint base units&gt;"</span>
             {'\n) → {\n  status: '}<span className="text-mute">"SETTLED" | "APPROVAL_NEEDED" | "DEFERRED"</span>
-            {',\n  txHash?, reqId?,\n  resource?: '}<span className="text-amber">string ≤ 8 KB UTF-8 · UNTRUSTED</span>
+            {',\n  txHash?, reqId?,\n  resource?: '}<span className="text-champ">string ≤ 8 KB UTF-8 · UNTRUSTED</span>
             {'\n}\n\n'}
-            <span className="text-acid">kerb_status</span>
+            <span className="text-plat">kerb_status</span>
             {'(compartmentId: '}<span className="text-mute">bytes32</span>
             {')\n  → { active: bool, cooldownSec: int, nextNonce: int }\n\n'}
             <span className="text-dim">{'// kerb_open_escrow: roadmap, not registered'}</span>
@@ -606,12 +545,12 @@ function Technical() {
           </div>
         </div>
       </div>
-      <div id="checks" className="bg-ink px-5 py-12">
+      <div id="checks" className="min-w-0 bg-ink px-5 py-12">
         <SectionHead
           kicker="proof checks"
           title="Verified on Chain 97"
           right={
-            <span className={`num font-mono text-[13px] ${passed === checks.length ? 'text-acid' : 'text-signal'}`}>
+            <span className={`num font-mono text-[13px] ${passed === checks.length ? 'text-plat' : 'text-ember'}`}>
               {passed}/{checks.length} pass
             </span>
           }
@@ -619,11 +558,11 @@ function Technical() {
         <ul className="mt-6 grid border-t border-line sm:grid-cols-2">
           {checks.map((c, i) => (
             <li key={c.name} className={`flex items-start gap-2.5 border-b border-line py-2.5 text-[12.5px] leading-snug sm:pr-4 ${i % 2 === 1 ? 'sm:border-l sm:pl-4' : ''}`}>
-              {c.pass ? <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-acid" strokeWidth={3} /> : <X className="mt-0.5 h-3.5 w-3.5 shrink-0 text-signal" strokeWidth={3} />}
+              {c.pass ? <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-plat" strokeWidth={3} /> : <X className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ember" strokeWidth={3} />}
               <span className="text-fg/85">
                 {c.name}
                 {c.txHash && (
-                  <a href={scanTx(c.txHash)} target="_blank" rel="noreferrer noopener" className="num ml-1.5 font-mono text-[11px] text-mute hover:text-acid">
+                  <a href={scanTx(c.txHash)} target="_blank" rel="noreferrer noopener" className="num ml-1.5 font-mono text-[11px] text-mute hover:text-plat">
                     {short(c.txHash)}
                   </a>
                 )}
@@ -642,12 +581,12 @@ function BottomBar() {
     <footer className="border-t border-line">
       <div className="mx-auto flex max-w-[1280px] flex-wrap items-center gap-x-6 gap-y-2 px-5 py-5 font-mono text-[11px] text-dim">
         <span className="flex items-center gap-2 text-mute">
-          <span className="h-1.5 w-1.5 bg-acid" /> BSC Testnet · Chain {CHAIN_ID}
+          <span className="h-1.5 w-1.5 bg-ice" /> BSC Testnet · Chain {CHAIN_ID}
         </span>
         <span>data: deployments/bsc-testnet-proof.json · {after.length + ledger.filter((r) => r.side === 'before').length} txs</span>
         <span className="ml-auto flex flex-wrap gap-4">
           {contracts.map((c) => (
-            <a key={c.name} href={scanAddr(c.address)} target="_blank" rel="noreferrer noopener" className="hover:text-acid">
+            <a key={c.name} href={scanAddr(c.address)} target="_blank" rel="noreferrer noopener" className="hover:text-plat">
               {c.name} ↗
             </a>
           ))}
