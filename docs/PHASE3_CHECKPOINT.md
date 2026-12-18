@@ -10,14 +10,14 @@ Contracts with all comments stripped and sections reordered, plus a zero-address
 | npm test | 66/66 passing |
 | node scripts/preflight-redeploy.ts | all 4 wallets OK (deploy estimate 3,725,936 gas at 0.1 gwei) |
 | node scripts/deploy-bsc-testnet.ts | pass, 3 contracts |
-| node scripts/verify-bsc-testnet.ts | creation input + runtime bytecode match for all 3; **not submitted** (no BscScan API key). Manual upload files in `deployments/verify/` |
+| node scripts/verify-bsc-testnet.ts | creation input + runtime bytecode match for all 3; **verified** on BscScan via Etherscan API v2 (all 3). Submission files in `deployments/verify/` |
 | node scripts/demo-unprotected-vs-kerb.ts | 16/16 checks pass |
 
 | Contract | Address | Gas | Tx | BscScan source |
 |---|---|---|---|---|
-| RIP7212PasskeyVerifier | 0xed38c8a7b8a01c59de70f095170133e9e8226767 | 1,015,719 | [0xd1fc…2e8d](https://testnet.bscscan.com/tx/0xd1fcfd822eb96f977eb19d38ebce1dedad12e4aaf89e8efabfb521657b7e2e8d) | pending |
-| KerbVault | 0xcdb052b0ca06154ca71a26837df208ebecff8bcc | 2,414,586 | [0xd38c…7942](https://testnet.bscscan.com/tx/0xd38c0a5d437e05e7a982358040ef5de39aea400ef880a57912538c7649977942) | pending |
-| SaltedVendorGate | 0xb7f14c36983e702a3460f3f52f1e15bbd30315af | 262,818 | [0x007f…040b](https://testnet.bscscan.com/tx/0x007fbe9bca106b7522efd7554d5efbdb90e05f1410f9e0ff768da7d9f6f2040b) | pending |
+| RIP7212PasskeyVerifier | 0xed38c8a7b8a01c59de70f095170133e9e8226767 | 1,015,719 | [0xd1fc…2e8d](https://testnet.bscscan.com/tx/0xd1fcfd822eb96f977eb19d38ebce1dedad12e4aaf89e8efabfb521657b7e2e8d) | [Verified on BscScan](https://testnet.bscscan.com/address/0xed38c8a7b8a01c59de70f095170133e9e8226767#code) |
+| KerbVault | 0xcdb052b0ca06154ca71a26837df208ebecff8bcc | 2,414,586 | [0xd38c…7942](https://testnet.bscscan.com/tx/0xd38c0a5d437e05e7a982358040ef5de39aea400ef880a57912538c7649977942) | [Verified on BscScan](https://testnet.bscscan.com/address/0xcdb052b0ca06154ca71a26837df208ebecff8bcc#code) |
+| SaltedVendorGate | 0xb7f14c36983e702a3460f3f52f1e15bbd30315af | 262,818 | [0x007f…040b](https://testnet.bscscan.com/tx/0x007fbe9bca106b7522efd7554d5efbdb90e05f1410f9e0ff768da7d9f6f2040b) | [Verified on BscScan](https://testnet.bscscan.com/address/0xb7f14c36983e702a3460f3f52f1e15bbd30315af#code) |
 
 | Step | Outcome | Gas | Tx |
 |---|---|---|---|

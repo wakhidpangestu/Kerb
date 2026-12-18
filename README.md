@@ -2,15 +2,15 @@
 
 Out-of-band, non-custodial spending firewall for AI agents on BNB Smart Chain Testnet (chain 97). Spending caps live on-chain as Zama FHEVM ciphertexts, payments move in ERC-7984 `cUSDCMock`, and only the owner's Passkey (WebAuthn, RIP-7212 precompile `0x100`) can change policy. The agent's key can call `spend` and nothing else.
 
-**Status:** live on BSC Testnet, redeployed 2026-12-18 with the cleaned contracts. The before/after demo passed 16/16 checks on the new deployment and the local suite passes 66/66 tests. BscScan source verification is **pending**: the on-chain bytecode of all 3 contracts matches the local build exactly, but it has not been submitted yet (no BscScan API key configured); upload files are in [`deployments/verify/`](deployments/verify/). Single source of truth for every number below: [`deployments/bsc-testnet-proof.json`](deployments/bsc-testnet-proof.json) and [`docs/TESTNET_BENCHMARKS.md`](docs/TESTNET_BENCHMARKS.md).
+**Status:** live on BSC Testnet, redeployed 2026-12-18 with the cleaned contracts. The before/after demo passed 16/16 checks on the new deployment and the local suite passes 66/66 tests. All 3 contracts are **verified on BscScan** (exact match: solc 0.8.27, viaIR, optimizer 800 runs, cancun; submission files in [`deployments/verify/`](deployments/verify/)). Single source of truth for every number below: [`deployments/bsc-testnet-proof.json`](deployments/bsc-testnet-proof.json) and [`docs/TESTNET_BENCHMARKS.md`](docs/TESTNET_BENCHMARKS.md).
 
 ## Deployed contracts (BSC Testnet, chain 97)
 
 | Contract | Address | Deploy tx | gasUsed | BscScan source |
 |---|---|---|---|---|
-| KerbVault | [`0xcdb052b0ca06154ca71a26837df208ebecff8bcc`](https://testnet.bscscan.com/address/0xcdb052b0ca06154ca71a26837df208ebecff8bcc#code) | [0xd38c…7942](https://testnet.bscscan.com/tx/0xd38c0a5d437e05e7a982358040ef5de39aea400ef880a57912538c7649977942) | 2,414,586 | pending |
-| RIP7212PasskeyVerifier | [`0xed38c8a7b8a01c59de70f095170133e9e8226767`](https://testnet.bscscan.com/address/0xed38c8a7b8a01c59de70f095170133e9e8226767#code) | [0xd1fc…2e8d](https://testnet.bscscan.com/tx/0xd1fcfd822eb96f977eb19d38ebce1dedad12e4aaf89e8efabfb521657b7e2e8d) | 1,015,719 | pending |
-| SaltedVendorGate | [`0xb7f14c36983e702a3460f3f52f1e15bbd30315af`](https://testnet.bscscan.com/address/0xb7f14c36983e702a3460f3f52f1e15bbd30315af#code) | [0x007f…040b](https://testnet.bscscan.com/tx/0x007fbe9bca106b7522efd7554d5efbdb90e05f1410f9e0ff768da7d9f6f2040b) | 262,818 | pending |
+| KerbVault | [`0xcdb052b0ca06154ca71a26837df208ebecff8bcc`](https://testnet.bscscan.com/address/0xcdb052b0ca06154ca71a26837df208ebecff8bcc#code) | [0xd38c…7942](https://testnet.bscscan.com/tx/0xd38c0a5d437e05e7a982358040ef5de39aea400ef880a57912538c7649977942) | 2,414,586 | [Verified on BscScan](https://testnet.bscscan.com/address/0xcdb052b0ca06154ca71a26837df208ebecff8bcc#code) |
+| RIP7212PasskeyVerifier | [`0xed38c8a7b8a01c59de70f095170133e9e8226767`](https://testnet.bscscan.com/address/0xed38c8a7b8a01c59de70f095170133e9e8226767#code) | [0xd1fc…2e8d](https://testnet.bscscan.com/tx/0xd1fcfd822eb96f977eb19d38ebce1dedad12e4aaf89e8efabfb521657b7e2e8d) | 1,015,719 | [Verified on BscScan](https://testnet.bscscan.com/address/0xed38c8a7b8a01c59de70f095170133e9e8226767#code) |
+| SaltedVendorGate | [`0xb7f14c36983e702a3460f3f52f1e15bbd30315af`](https://testnet.bscscan.com/address/0xb7f14c36983e702a3460f3f52f1e15bbd30315af#code) | [0x007f…040b](https://testnet.bscscan.com/tx/0x007fbe9bca106b7522efd7554d5efbdb90e05f1410f9e0ff768da7d9f6f2040b) | 262,818 | [Verified on BscScan](https://testnet.bscscan.com/address/0xb7f14c36983e702a3460f3f52f1e15bbd30315af#code) |
 
 The 2026-12-17 deployment (KerbVault `0x010c3c0103146baa9e8559c025ac0691991551bb`) is superseded and was never verified; its record is in `deployments/bsc-testnet.2026-12-17.json`.
 

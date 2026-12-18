@@ -1,7 +1,7 @@
 {
   "chainId": 97,
   "explorer": "https://testnet.bscscan.com",
-  "generatedAt": "2026-12-18T02:40:16.352Z",
+  "generatedAt": "2026-12-18T02:58:09.354Z",
   "compiler": {
     "version": "v0.8.27+commit.40a35a09",
     "evmVersion": "cancun",
@@ -20,7 +20,7 @@
       "compilerversion": "v0.8.27+commit.40a35a09",
       "sourceFiles": 12,
       "constructorArgsBytes": 128,
-      "status": "not submitted: no BSCSCAN_API_KEY / ETHERSCAN_API_KEY in .env"
+      "status": "verified"
     },
     {
       "contract": "KerbVault",
@@ -29,7 +29,7 @@
       "compilerversion": "v0.8.27+commit.40a35a09",
       "sourceFiles": 26,
       "constructorArgsBytes": 160,
-      "status": "not submitted: no BSCSCAN_API_KEY / ETHERSCAN_API_KEY in .env"
+      "status": "verified"
     },
     {
       "contract": "SaltedVendorGate",
@@ -38,7 +38,7 @@
       "compilerversion": "v0.8.27+commit.40a35a09",
       "sourceFiles": 2,
       "constructorArgsBytes": 32,
-      "status": "not submitted: no BSCSCAN_API_KEY / ETHERSCAN_API_KEY in .env"
+      "status": "verified"
     }
   ]
 }
