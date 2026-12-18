@@ -1,29 +1,30 @@
-import { ArrowRight, BookOpen, Bot, FlaskConical, Lock, ShieldCheck, Wrench } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { ArrowRight } from 'lucide-react';
+import { useState } from 'react';
 
 import { NODE_REQ, live, quickstart, roadmap } from '../content.ts';
 import { CHAIN_ID, checks, coldStart, contracts, findAfter, fmtGas, fmtS, metrics, mockSpreadGas } from '../data.ts';
-import { AddrLink, Badge, CodeBlock, SectionHead, Tabs, TxLink, href } from '../ui.tsx';
+import { TrustPipeline } from '../diagrams.tsx';
+import { AddrLink, Cipher, CopyButton, Mono, StatusDot, TxLink, href } from '../ui.tsx';
 
+const settledRow = findAfter(/^k1 valid spend/);
+const frozenRow = findAfter(/^k1 injected over-limit/);
+const gateRow = findAfter(/raw drain/);
 const delta =
   metrics.frozenGas !== undefined && metrics.settledGas !== undefined
     ? metrics.frozenGas - metrics.settledGas
     : undefined;
 const deltaPct =
   delta !== undefined && metrics.settledGas ? (Number(delta) / Number(metrics.settledGas)) * 100 : undefined;
-const range = (r?: readonly [number, number]) => (r ? `${fmtS(r[0])} – ${fmtS(r[1])}` : 'n/a');
+const range = (r?: readonly [number, number]) => (r ? `${fmtS(r[0])}–${fmtS(r[1])}` : 'n/a');
 const passed = checks.filter((c) => c.pass).length;
-const gateFalse = findAfter(/raw drain/);
-const settledRow = findAfter(/^k1 valid spend/);
-const frozenRow = findAfter(/^k1 injected over-limit/);
 
 export default function Overview() {
   return (
-    <div className="space-y-20">
+    <div className="space-y-28 sm:space-y-36">
       <Hero />
-      <Architecture />
-      <Metrics />
-      <LiveVsRoadmap />
+      <Pipeline />
+      <ProofBand />
+      <Ledger />
     </div>
   );
 }
@@ -31,63 +32,88 @@ export default function Overview() {
 function Hero() {
   const [tab, setTab] = useState<'install' | 'tests' | 'run'>('install');
   return (
-    <section className="grid grid-cols-[minmax(0,1fr)] items-start gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
-      <div className="pt-2">
-        <div className="mb-5 flex flex-wrap gap-2">
-          <Badge tone="live">Live on chain {CHAIN_ID}</Badge>
-          <Badge tone="neutral">Zama FHE</Badge>
-          <Badge tone="neutral">BscScan verified</Badge>
-        </div>
-        <h1 className="text-4xl font-semibold leading-[1.1] tracking-tight text-ink sm:text-5xl">
-          Spending limits your AI agent <span className="chrome">can't read or rewrite.</span>
-        </h1>
-        <p className="mt-5 max-w-xl text-[17px] leading-relaxed text-body">
-          Kerb sits between an AI agent and its money. The agent pays through an MCP tool with a key that can only call{' '}
-          <code className="font-mono text-[15px]">spend</code>. The caps live on BSC Testnet as Zama FHE ciphertexts,
-          and only the owner's Passkey can change them. A prompt injection can ask for more. It can't get more.
+    <section className="grid grid-cols-[minmax(0,1fr)] items-center gap-12 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)] lg:gap-16">
+      <div>
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-dim">
+          <StatusDot status="live">Live on BSC Testnet · chain {CHAIN_ID}</StatusDot>
+          <span className="text-faint" aria-hidden>
+            /
+          </span>
+          <span>Zama FHE caps, BscScan-verified contracts</span>
         </p>
-        <div className="mt-7 flex flex-wrap gap-3">
-          <a
-            href={href('docs')}
-            className="btn-ink inline-flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold"
-          >
-            <BookOpen size={16} aria-hidden /> Open Docs
-          </a>
+        <h1 className="display mt-6 max-w-[14ch] text-ink">Spending limits your AI agent can't read or rewrite.</h1>
+        <p className="mt-6 max-w-[54ch] text-[17px] leading-relaxed text-body">
+          The agent pays through an MCP tool with a key that can only call <Mono>spend</Mono>. Its caps are{' '}
+          <Cipher>euint64</Cipher> ciphertexts on chain, and only the owner's Passkey can change them.
+        </p>
+        <div className="mt-9 flex flex-wrap gap-3">
           <a
             href={href('playground')}
-            className="btn-glass inline-flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold text-ink"
+            className="btn-obsidian inline-flex h-12 items-center gap-2 rounded-[12px] px-6 text-[15px] font-medium"
           >
-            <FlaskConical size={16} aria-hidden /> Try Playground
+            Try Playground <ArrowRight size={16} aria-hidden />
+          </a>
+          <a
+            href={href('docs')}
+            className="btn-glass inline-flex h-12 items-center rounded-[12px] px-6 text-[15px] font-medium"
+          >
+            Open Docs
           </a>
         </div>
-        <p className="mt-6 text-sm text-dim">
-          {passed}/{checks.length} checks passed in the chain {CHAIN_ID} proof run.{' '}
-          <a href={href('proofs')} className="font-medium text-steel underline-offset-2 hover:underline">
-            See every transaction
+        <p className="mt-7 text-[14px] text-dim">
+          <span className="tabular font-mono text-ink">
+            {passed}/{checks.length}
+          </span>{' '}
+          checks passed in the chain {CHAIN_ID} proof run.{' '}
+          <a
+            href={href('proofs')}
+            className="text-ink underline decoration-line-strong underline-offset-[3px] hover:decoration-ink"
+          >
+            Inspect every transaction
           </a>
-          .
         </p>
       </div>
 
-      <div className="glass rounded-2xl p-5 sm:p-6">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-semibold text-ink">Quickstart</h2>
-          <Tabs
-            label="Quickstart"
-            value={tab}
-            onChange={setTab}
-            items={[
-              { key: 'install', label: 'Install' },
-              { key: 'tests', label: 'Tests' },
-              { key: 'run', label: 'MCP / API' },
-            ]}
-          />
+      <div>
+        <div className="obsidian overflow-hidden rounded-[18px]">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] bg-white/[0.04] px-4 py-3">
+            <span className="flex items-center gap-2.5">
+              <span className="flex gap-1.5" aria-hidden>
+                <span className="h-2.5 w-2.5 rounded-full bg-white/15" />
+                <span className="h-2.5 w-2.5 rounded-full bg-white/15" />
+                <span className="h-2.5 w-2.5 rounded-full bg-white/15" />
+              </span>
+              <span className="font-mono text-[12px] text-white/50">quickstart</span>
+            </span>
+            <DarkTabs value={tab} onChange={setTab} />
+          </div>
+          <div className="relative">
+            <pre className="min-h-[9.5rem] overflow-x-auto px-5 py-5 font-mono text-[13px] leading-[1.85]" key={tab}>
+              <code className="enter block">
+                {quickstart[tab].split('\n').map((l, i) => {
+                  const h = l.indexOf('#');
+                  return (
+                    <span key={i} className="block whitespace-pre">
+                      <span className="select-none text-white/30">$ </span>
+                      <span className="text-white">{h >= 0 ? l.slice(0, h) : l}</span>
+                      {h >= 0 && <span className="text-white/35">{l.slice(h)}</span>}
+                    </span>
+                  );
+                })}
+              </code>
+            </pre>
+            <div className="absolute right-3 top-3">
+              <CopyButton text={quickstart[tab]} tone="dark" />
+            </div>
+          </div>
         </div>
-        <CodeBlock code={quickstart[tab]} title={tab === 'run' ? 'run' : tab} />
-        <p className="mt-4 text-sm leading-relaxed text-dim">
-          npm, Node <span className="font-mono text-[13px]">{NODE_REQ}</span>. Tests run on a local cleartext FHEVM mock
-          and need no keys or network.{' '}
-          <a href={href('docs', 'quickstart')} className="font-medium text-steel underline-offset-2 hover:underline">
+        <p className="mt-3 px-1 text-[13px] text-dim">
+          npm · Node <span className="tabular font-mono text-ink">{NODE_REQ}</span> · tests run on a cleartext FHEVM
+          mock, no keys or network.{' '}
+          <a
+            href={href('docs', 'quickstart')}
+            className="text-ink underline decoration-line-strong underline-offset-[3px]"
+          >
             Full setup
           </a>
         </p>
@@ -96,193 +122,247 @@ function Hero() {
   );
 }
 
-function Architecture() {
+function DarkTabs({
+  value,
+  onChange,
+}: {
+  value: 'install' | 'tests' | 'run';
+  onChange: (v: 'install' | 'tests' | 'run') => void;
+}) {
+  const items = [
+    { key: 'install', label: 'Install' },
+    { key: 'tests', label: 'Tests' },
+    { key: 'run', label: 'MCP / API' },
+  ] as const;
   return (
-    <section>
-      <SectionHead
-        eyebrow="Architecture"
-        title="Three layers, one way through"
-        sub="Every payment goes agent → kerb-mcp → adapter guards → KerbVault. Nothing on the agent side can raise a cap."
-      />
-      <div className="grid gap-3 lg:grid-cols-[1fr_auto_1fr_auto_1.2fr] lg:items-stretch">
-        <Layer icon={<Bot size={18} />} title="AI agent" tag="Untrusted">
-          Any MCP client (Claude Code, Claude Desktop). Calls <Mono>kerb_spend_b402</Mono> with a URL and a max price.
-          Never sees caps, salts or the owner key.
-        </Layer>
-        <Arrow />
-        <Layer icon={<Wrench size={18} />} title="kerb-mcp + adapter" tag="Agent host">
-          Zod-strict tool I/O, URL guard, <Mono>price guard</Mono>, vendor book with salts, one payment attempt per
-          call. Fails closed to <Mono>APPROVAL_NEEDED</Mono> or <Mono>DEFERRED</Mono>.
-        </Layer>
-        <Arrow />
-        <Layer icon={<Lock size={18} />} title="On chain 97" tag="Enforced">
-          <Mono>KerbVault</Mono> compares the encrypted amount with <Mono>euint64</Mono> caps and latches{' '}
-          <Mono>ebool</Mono> flags. <Mono>SaltedVendorGate</Mono> checks the recipient.{' '}
-          <Mono>RIP7212PasskeyVerifier</Mono> guards every admin call.
-        </Layer>
+    <div
+      role="tablist"
+      aria-label="Quickstart"
+      className="inline-flex rounded-[10px] bg-black/40 p-0.5 ring-1 ring-white/[0.06]"
+    >
+      {items.map((it) => (
+        <button
+          key={it.key}
+          type="button"
+          role="tab"
+          aria-selected={value === it.key}
+          onClick={() => onChange(it.key)}
+          className={`cursor-pointer rounded-[8px] px-3 py-1 text-[12.5px] font-medium transition-colors duration-200 ${
+            value === it.key
+              ? 'bg-white/[0.12] text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.12)]'
+              : 'text-white/50 hover:text-white/80'
+          }`}
+        >
+          {it.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Pipeline() {
+  return (
+    <section aria-labelledby="pipeline-h">
+      <div className="mb-10 grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)] lg:items-end">
+        <h2
+          id="pipeline-h"
+          className="max-w-[18ch] text-[clamp(1.9rem,3vw,2.6rem)] font-semibold leading-[1.08] tracking-[-0.03em] text-ink"
+        >
+          One path for money, three trust zones.
+        </h2>
+        <p className="max-w-[58ch] text-[15.5px] leading-relaxed text-body">
+          Each boundary passes less than the one before it. Select a zone to see what it is trusted with and how it
+          fails closed.
+        </p>
+      </div>
+      <TrustPipeline />
+    </section>
+  );
+}
+
+function ProofBand() {
+  const settled = settledRow ? Number(settledRow.gasUsed) : 0;
+  const frozen = frozenRow ? Number(frozenRow.gasUsed) : 0;
+  const gate = gateRow ? Number(gateRow.gasUsed) : 0;
+  const max = Math.max(settled, frozen, gate) || 1;
+  const bars = [
+    { label: 'settled spend', gas: settled, row: settledRow, tone: 'bg-teal' },
+    { label: 'over-limit spend (blocked)', gas: frozen, row: frozenRow, tone: 'bg-ember' },
+    { label: 'vendor gate false (early exit)', gas: gate, row: gateRow, tone: 'bg-faint' },
+  ];
+  return (
+    <section aria-labelledby="proof-h">
+      <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+        <h2
+          id="proof-h"
+          className="text-[clamp(1.9rem,3vw,2.6rem)] font-semibold leading-[1.08] tracking-[-0.03em] text-ink"
+        >
+          Measured on chain {CHAIN_ID}
+        </h2>
+        <p className="max-w-[52ch] text-[13.5px] text-dim">
+          From <Mono>deployments/bsc-testnet-proof.json</Mono> and <Mono>docs/TESTNET_BENCHMARKS.md</Mono>. Latency is
+          wall clock over public RPC and the Zama relayer.
+        </p>
+      </div>
+
+      {/* full-bleed metric rail */}
+      <div className="border-y border-line-strong">
+        <dl className="grid grid-cols-[minmax(0,1fr)] divide-y divide-line sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,1fr))] lg:divide-x">
+          <div className="py-7 sm:pr-8">
+            <dt className="micro">gas gap · settled vs blocked</dt>
+            <dd className="tabular mt-3 font-mono text-[clamp(2.75rem,5vw,4.25rem)] font-medium leading-none tracking-[-0.04em] text-ink">
+              {delta !== undefined ? fmtGas(delta) : 'n/a'}
+              <span className="ml-2 text-[0.4em] tracking-normal text-dim">gas</span>
+            </dd>
+            <dd className="mt-3 text-[14px] text-body">
+              <span className="tabular font-mono text-ink">{deltaPct?.toFixed(2)}%</span> of a settled spend
+            </dd>
+          </div>
+          <Metric
+            k="warm end-to-end"
+            v={range(metrics.e2e)}
+            sub={`adapter → merchant settled, ${metrics.spendCount} spends`}
+          />
+          <Metric k="send → receipt" v={range(metrics.confirm)} sub="per transaction" />
+          <Metric
+            k="cold start"
+            v={coldStart ? fmtS(coldStart.firstMs) : 'n/a'}
+            sub={coldStart ? `first FHE encrypt · then ${fmtS(coldStart.secondMs)}` : ''}
+          />
+        </dl>
+      </div>
+
+      {/* parity bar */}
+      <figure className="mt-10" aria-labelledby="parity-cap">
+        <figcaption id="parity-cap" className="micro mb-4">
+          spend() gas by outcome, same scale
+        </figcaption>
+        <div className="space-y-3">
+          {bars.map((b) => (
+            <div
+              key={b.label}
+              className="grid grid-cols-[minmax(0,1fr)] gap-1 sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)_minmax(0,9rem)] sm:items-center sm:gap-5"
+            >
+              <span className="text-[14px] text-body">{b.label}</span>
+              <span
+                className="relative h-2.5 overflow-hidden rounded-full bg-black/[0.06]"
+                role="img"
+                aria-label={`${b.label}: ${b.gas.toLocaleString('en-US')} gas`}
+              >
+                <span
+                  className={`absolute inset-y-0 left-0 rounded-full ${b.tone}`}
+                  style={{ width: `${(b.gas / max) * 100}%` }}
+                />
+              </span>
+              <span className="flex items-center gap-3 sm:justify-end">
+                <span className="tabular font-mono text-[13px] text-ink">{b.gas.toLocaleString('en-US')}</span>
+                {b.row && <TxLink hash={b.row.txHash} label="tx" />}
+              </span>
+            </div>
+          ))}
+        </div>
+      </figure>
+
+      <div className="mt-14 grid grid-cols-[minmax(0,1fr)] gap-10 md:grid-cols-2 md:gap-16">
+        <div>
+          <h3 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">Why the gas gap matters</h3>
+          <p className="mt-3 max-w-[62ch] text-[15px] leading-relaxed text-body">
+            A blocked spend runs the same FHE path and moves an encrypted 0, so the two top bars are almost the same
+            length: an observer can't tell a blocked payment from a paid one by gas. A failed vendor gate exits early,
+            which is visible by design: that check is plaintext.
+          </p>
+        </div>
+        <div>
+          <h3 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">Not measured</h3>
+          <p className="mt-3 max-w-[62ch] text-[15px] leading-relaxed text-body">
+            HCU per transaction: neither <Mono>@zama-fhe/sdk</Mono> nor the relayer reports it. The run counts{' '}
+            {metrics.fheLogsPerSpend} FHE executor logs per spend, an op count, not HCU.
+            {mockSpreadGas !== undefined && (
+              <>
+                {' '}
+                The local cleartext mock shows a {fmtGas(mockSpreadGas)} gas spread because it stores plaintexts; it is
+                not chain gas.
+              </>
+            )}
+          </p>
+        </div>
       </div>
     </section>
   );
 }
 
-function Layer({ icon, title, tag, children }: { icon: ReactNode; title: string; tag: string; children: ReactNode }) {
+function Metric({ k, v, sub }: { k: string; v: string; sub: string }) {
   return (
-    <div className="glass flex flex-col rounded-2xl p-5">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-2 font-semibold text-ink">
-          <span className="grid h-8 w-8 place-items-center rounded-lg bg-ink text-white" aria-hidden>
-            {icon}
-          </span>
-          {title}
-        </span>
-        <span className="text-[11px] font-semibold uppercase tracking-wide text-dim">{tag}</span>
-      </div>
-      <p className="text-[14px] leading-relaxed text-body">{children}</p>
+    <div className="py-7 sm:px-8 lg:px-8">
+      <dt className="micro">{k}</dt>
+      <dd className="tabular mt-3 font-mono text-[1.75rem] font-medium leading-none tracking-[-0.03em] text-ink">
+        {v}
+      </dd>
+      <dd className="mt-3 text-[13.5px] text-dim">{sub}</dd>
     </div>
   );
 }
 
-const Arrow = () => (
-  <div className="flex items-center justify-center text-dim" aria-hidden>
-    <ArrowRight size={20} className="rotate-90 lg:rotate-0" />
-  </div>
-);
-const Mono = ({ children }: { children: ReactNode }) => (
-  <code className="font-mono text-[12.5px] text-ink">{children}</code>
-);
-
-function Metrics() {
-  return (
-    <section>
-      <SectionHead
-        eyebrow="Measured on chain 97"
-        title="Numbers from the proof run"
-        sub="Read from deployments/bsc-testnet-proof.json and docs/TESTNET_BENCHMARKS.md at build time. Latency is wall clock on the machine that ran the script, over public RPC and the Zama relayer."
-      />
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Metric
-          label="Gas gap, settled vs blocked"
-          value={delta !== undefined ? `${fmtGas(delta)} gas` : 'n/a'}
-          sub={deltaPct !== undefined ? `${deltaPct.toFixed(2)}% of a settled spend` : undefined}
-          how={
-            <>
-              {settledRow && (
-                <TxLink hash={settledRow.txHash} label={`settled ${fmtGas(BigInt(settledRow.gasUsed))}`} />
-              )}{' '}
-              {frozenRow && (
-                <TxLink hash={frozenRow.txHash} label={`over-limit ${fmtGas(BigInt(frozenRow.gasUsed))}`} />
-              )}
-            </>
-          }
-        />
-        <Metric
-          label="Warm end-to-end spend"
-          value={range(metrics.e2e)}
-          sub="adapter call → merchant settled"
-          how={<>{metrics.spendCount} spends in the run</>}
-        />
-        <Metric
-          label="Send → receipt"
-          value={range(metrics.confirm)}
-          sub="per transaction"
-          how="all before/after txs"
-        />
-        <Metric
-          label="Cold start, first FHE encrypt"
-          value={coldStart ? fmtS(coldStart.firstMs) : 'n/a'}
-          sub={coldStart ? `second encrypt ${fmtS(coldStart.secondMs)}` : undefined}
-          how="key download; kerb-mcp warms it in the background"
-        />
-      </div>
-      <div className="mt-4 grid gap-4 md:grid-cols-2">
-        <Note title="Why the gas gap matters">
-          An over-limit spend runs the same FHE path and moves an encrypted 0, so its gas is within{' '}
-          {deltaPct?.toFixed(2)}% of a settled one: an observer can't tell a blocked payment from a paid one by gas.{' '}
-          {mockSpreadGas !== undefined && (
-            <>
-              The local cleartext mock shows {fmtGas(mockSpreadGas)} gas instead, because it stores plaintexts; don't
-              quote it as chain gas.{' '}
-            </>
-          )}
-          {gateFalse && (
-            <>
-              A failed vendor gate exits early at {fmtGas(BigInt(gateFalse.gasUsed))} gas, which is visible by design.
-            </>
-          )}
-        </Note>
-        <Note title="Not measured">
-          HCU per transaction: neither <Mono>@zama-fhe/sdk</Mono> nor the relayer reports it. The run counts{' '}
-          {metrics.fheLogsPerSpend} FHE executor logs per spend as an op count, not HCU.
-        </Note>
-      </div>
-    </section>
-  );
-}
-
-function Metric({ label, value, sub, how }: { label: string; value: string; sub?: string; how?: ReactNode }) {
-  return (
-    <div className="glass flex flex-col rounded-2xl p-5">
-      <p className="text-[13px] font-medium text-dim">{label}</p>
-      <p className="num mt-2 text-2xl font-semibold tracking-tight text-ink">{value}</p>
-      {sub && <p className="mt-1 text-sm text-body">{sub}</p>}
-      {how && <p className="mt-auto pt-3 text-xs leading-relaxed text-dim">{how}</p>}
-    </div>
-  );
-}
-
-function Note({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="rounded-2xl border hairline bg-white/40 p-5">
-      <p className="mb-1.5 text-sm font-semibold text-ink">{title}</p>
-      <p className="text-[14px] leading-relaxed text-body">{children}</p>
-    </div>
-  );
-}
-
-function LiveVsRoadmap() {
+function Ledger() {
   const core = contracts.slice(0, 3);
   return (
-    <section>
-      <SectionHead
-        eyebrow="Status"
-        title="Live vs. roadmap"
-        sub="Live means deployed and verified on chain 97, or running code in this repo. Roadmap means no code yet."
-      />
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="glass rounded-2xl p-5">
-          <div className="mb-3 flex items-center gap-2">
-            <ShieldCheck size={18} className="text-steel" aria-hidden />
-            <h3 className="font-semibold text-ink">Live</h3>
-          </div>
-          <ul className="divide-y divide-black/[0.06]">
+    <section
+      aria-labelledby="ledger-h"
+      className="grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,0.75fr)_minmax(0,2fr)] lg:gap-16"
+    >
+      <div>
+        <h2
+          id="ledger-h"
+          className="text-[clamp(1.9rem,3vw,2.6rem)] font-semibold leading-[1.08] tracking-[-0.03em] text-ink"
+        >
+          Live vs. roadmap
+        </h2>
+        <p className="mt-4 max-w-[40ch] text-[15px] leading-relaxed text-body">
+          Live means deployed and verified on chain {CHAIN_ID}, or running code in this repo. Roadmap means no code yet.
+        </p>
+      </div>
+      <div className="plate rounded-[16px] px-5 sm:px-7">
+        <table className="w-full text-left">
+          <caption className="sr-only">Live components and roadmap items</caption>
+          <tbody className="divide-y divide-line">
             {live.map((l) => {
               const c = core.find((x) => x.name === l.item);
               return (
-                <li key={l.item} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2.5">
-                  <span>
-                    <span className="font-medium text-ink">{l.item}</span>
-                    <span className="block text-sm text-body">{l.note}</span>
-                  </span>
-                  {c ? <AddrLink address={c.address} /> : <Badge tone="live">In repo</Badge>}
-                </li>
+                <tr key={l.item}>
+                  <th scope="row" className="py-4 pr-4 align-top font-medium text-ink">
+                    {l.item}
+                    <span className="mt-0.5 block text-[13.5px] font-normal text-dim">{l.note}</span>
+                  </th>
+                  <td className="hidden whitespace-nowrap py-4 pr-4 align-top sm:table-cell">
+                    {c ? (
+                      <span className="inline-flex items-center gap-1">
+                        <AddrLink address={c.address} chars={5} />
+                        <CopyButton text={c.address} iconOnly label="Copy address" />
+                      </span>
+                    ) : (
+                      <span className="font-mono text-[12.5px] text-faint">in repo</span>
+                    )}
+                  </td>
+                  <td className="py-4 text-right align-top">
+                    <StatusDot status="live">Live</StatusDot>
+                  </td>
+                </tr>
               );
             })}
-          </ul>
-        </div>
-        <div className="rounded-2xl border border-dashed border-black/20 bg-white/25 p-5">
-          <div className="mb-3 flex items-center gap-2">
-            <h3 className="font-semibold text-ink">Roadmap</h3>
-            <Badge tone="roadmap">Not built</Badge>
-          </div>
-          <ul className="divide-y divide-black/[0.06]">
             {roadmap.map((r) => (
-              <li key={r.item} className="py-2.5">
-                <span className="font-medium text-body">{r.item}</span>
-                <span className="block text-sm text-dim">{r.note}</span>
-              </li>
+              <tr key={r.item}>
+                <th scope="row" className="py-4 pr-4 align-top font-medium text-body">
+                  {r.item}
+                  <span className="mt-0.5 block text-[13.5px] font-normal text-dim">{r.note}</span>
+                </th>
+                <td className="hidden sm:table-cell" />
+                <td className="py-4 text-right align-top">
+                  <StatusDot status="roadmap">Roadmap</StatusDot>
+                </td>
+              </tr>
             ))}
-          </ul>
-        </div>
+          </tbody>
+        </table>
       </div>
     </section>
   );

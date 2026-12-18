@@ -28,7 +28,7 @@ TypeScript runs directly on Node ≥ 22.23 (type stripping), imports use explici
 
 | Layer | Path | What it is |
 |---|---|---|
-| Client / dashboard | `web/` | Vite 8 + React 19 + Tailwind 4 + Lucide. **Read-only developer portal**: Overview, local rule Playground, Proofs explorer, Docs (reads `deployments/*.json`, `docs/TESTNET_BENCHMARKS.md`, `.env.example` names). No wallet, no admin actions. |
+| Client / dashboard | `web/` | Vite 8 + React 19 + Tailwind 4 + Lucide. **Read-only developer portal**: Overview, local rule Playground, Proofs explorer with inspector drawer, Docs, ⌘K quick-jump (reads `deployments/*.json`, `docs/TESTNET_BENCHMARKS.md`, `.env.example` names). No wallet, no admin actions. |
 | Middleware / MCP | `packages/mcp` (`kerb-mcp`) | stdio MCP server, 2 tools: `kerb_spend_b402`, `kerb_status`. Strict Zod outputs. |
 | | `packages/adapter` (`@kerb/bnb-adapter`) | Agent SDK: b402 pay flow (`agent.ts`, `b402.ts`), `urlGuard.ts`, `priceGuard.ts`, `nonceQueue.ts`, `vendorBook.ts` (salts), `store.ts`, Zama encrypt (`crypto.ts`), generated ABIs in `src/abi/`. |
 | | `packages/api` (`@kerb/api`) | Owner self-hosted watcher: decrypts frozen/paused flags, escalations, SSE. Holds the owner-viewer key. Never runs in the agent process. Entry `src/main.ts` (`npm run api`); logic tested in `test/12-integration.test.ts`. |
@@ -119,10 +119,10 @@ There is **no lint script and no ESLint**. Formatting is Prettier (`prettier.con
 - Validate external input with **Zod 4** at boundaries (MCP inputs/outputs are `.strict()` objects).
 - Hardhat 3 + `@nomicfoundation/hardhat-toolbox-viem`: tests use `node:test` + `node:assert/strict` and **viem**
   (not ethers). Shared fixtures in `test-utils/helpers.ts`.
-- Web is **Vite + React, not Next.js**. Design direction: clean, minimal **light silver canvas with frosted liquid
-  glass** (tokens in `web/src/index.css`: `.glass`, `--color-steel` pass, `--color-ember` blocked, `--color-champ`
-  paused; no green), Space Grotesk + JetBrains Mono, fully responsive, no clutter. Every number must come from
-  `deployments/` or `docs/`, never typed by hand; simulations are labelled as such.
+- Web is **Vite + React, not Next.js**. Design direction: machined silver canvas, liquid glass for floating chrome,
+  obsidian for terminals/ciphertext/primary actions; three accents only (teal allowed, ember blocked, cipher for
+  `euint64`/`ebool`); Geist + Geist Mono with tabular numerals. Details in `.claude/rules/web-ui.md`. Every number
+  must come from `deployments/` or `docs/`, never typed by hand; simulations are labelled as such.
 - Minimal, scoped edits. Match existing style; no new deps or tooling (lint, pnpm, frameworks) unless asked.
 
 ## 6. Working protocol

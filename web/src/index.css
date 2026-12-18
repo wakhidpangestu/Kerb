@@ -1,104 +1,206 @@
 @import 'tailwindcss';
-@import '@fontsource-variable/space-grotesk';
-@import '@fontsource-variable/jetbrains-mono';
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
 
-/* Kerb portal: brushed silver canvas, frosted liquid glass, ink text.
-   steel = allowed / pass, ember = blocked, champ = paused. No green anywhere. */
+/*
+  Kerb portal: machined silver canvas, iOS-style liquid glass for floating chrome,
+  anodized obsidian for terminals, ciphertext and the primary action.
+  Neutrals: one cool titanium family. Three semantic accents only:
+    teal   = verified / allowed / settled
+    ember  = blocked / drained / fail-closed
+    cipher = encrypted euint64 / ebool boundary (never used for anything else)
+  Radii: controls 10px, panels 16px, dots full.
+*/
 @theme {
-  --font-sans: 'Space Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono Variable', ui-monospace, Consolas, monospace;
-  --color-canvas: #eceff3;
-  --color-ink: #0d1117;
-  --color-body: #364050;
-  --color-dim: #5f6876;
-  --color-plat: #ffffff;
-  --color-steel: #2f4a6b;
-  --color-ember: #b3402a;
-  --color-champ: #8a6a2f;
-  --color-code: #11161d;
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, SFMono-Regular, Consolas, monospace;
+
+  --color-canvas: #e9ecf0;
+  --color-ink: #0c0e12;
+  --color-body: #333a45;
+  --color-dim: #59616e;
+  --color-faint: #8a919c;
+  --color-line: rgb(12 14 18 / 0.09);
+  --color-line-strong: rgb(12 14 18 / 0.16);
+
+  --color-obsidian: #111318;
+  --color-obsidian-2: #181b23;
+  --color-obsidian-line: rgb(255 255 255 / 0.08);
+
+  --color-teal: #0e7a6b;
+  --color-teal-soft: #d5ece7;
+  --color-ember: #b0362a;
+  --color-ember-soft: #f3dcd8;
+  --color-cipher: #4a5684;
+  --color-cipher-soft: #dfe2ee;
+
+  --ease-machined: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 html {
   scroll-behavior: smooth;
-  scroll-padding-top: 5.5rem;
+  scroll-padding-top: 6rem;
+  font-feature-settings: 'ss01', 'cv11';
 }
+
 body {
   min-height: 100vh;
-  background-color: var(--color-canvas);
-  background-image:
-    radial-gradient(60rem 30rem at 15% -10rem, rgb(255 255 255 / 0.9), transparent 70%),
-    radial-gradient(50rem 28rem at 95% 0%, rgb(205 214 226 / 0.7), transparent 70%),
-    linear-gradient(180deg, #f3f5f8 0%, #e4e8ee 100%);
-  background-attachment: fixed;
   color: var(--color-ink);
+  background-color: var(--color-canvas);
+  /* multi-point lighting on brushed titanium, plus ~1.8% micro-grain */
+  background-image:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.9 0'/></filter><rect width='100%' height='100%' filter='url(%23n)' opacity='0.018'/></svg>"),
+    radial-gradient(55rem 32rem at 12% -6rem, rgb(255 255 255 / 0.95), transparent 68%),
+    radial-gradient(48rem 30rem at 92% 4rem, rgb(214 221 231 / 0.9), transparent 70%),
+    radial-gradient(60rem 40rem at 50% 110%, rgb(200 207 218 / 0.7), transparent 70%),
+    linear-gradient(180deg, #f2f4f7 0%, #e5e8ed 55%, #dde1e7 100%);
+  background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
+
 ::selection {
-  background: #2f4a6b;
+  background: var(--color-obsidian);
   color: #fff;
 }
-.num {
+
+.num,
+.tabular {
   font-variant-numeric: tabular-nums;
 }
 
-/* frosted liquid glass */
+.display {
+  font-size: clamp(2.75rem, 5.2vw, 4.5rem);
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+  font-weight: 600;
+}
+
+/* tracked mono micro-label */
+.micro {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-dim);
+}
+
+/* --- liquid glass: floating chrome and focal surfaces only --- */
 .glass {
-  background: linear-gradient(180deg, rgb(255 255 255 / 0.72), rgb(255 255 255 / 0.5));
-  border: 1px solid rgb(255 255 255 / 0.85);
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.7) 0%, rgb(246 248 251 / 0.52) 100%);
+  border: 1px solid rgb(255 255 255 / 0.7);
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.95),
-    0 1px 2px rgb(13 17 23 / 0.05),
-    0 18px 40px -24px rgb(13 17 23 / 0.25);
-  backdrop-filter: blur(20px) saturate(160%);
-  -webkit-backdrop-filter: blur(20px) saturate(160%);
+    inset 0 1px 0 rgb(255 255 255 / 0.82),
+    inset 0 -1px 0 rgb(12 14 18 / 0.04),
+    0 1px 1px rgb(12 14 18 / 0.06),
+    0 18px 44px -26px rgb(12 14 18 / 0.32);
+  backdrop-filter: blur(20px) saturate(145%);
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
 }
-.glass-bar {
-  background: rgb(240 243 247 / 0.72);
-  border-bottom: 1px solid rgb(13 17 23 / 0.07);
-  backdrop-filter: blur(22px) saturate(170%);
-  -webkit-backdrop-filter: blur(22px) saturate(170%);
-}
-.hairline {
-  border-color: rgb(13 17 23 / 0.08);
-}
-
-.chrome {
-  background: linear-gradient(180deg, #2a313b 0%, #6c7787 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+.glass-strong {
+  background: linear-gradient(180deg, rgb(250 251 253 / 0.82) 0%, rgb(238 241 245 / 0.7) 100%);
+  border: 1px solid rgb(255 255 255 / 0.75);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.9),
+    0 1px 2px rgb(12 14 18 / 0.08),
+    0 24px 60px -28px rgb(12 14 18 / 0.38);
+  backdrop-filter: blur(24px) saturate(150%);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
 }
 
-.btn-ink {
-  background: linear-gradient(180deg, #232a34 0%, #0d1117 100%);
+/* machined plate: a quiet in-flow surface without glass */
+.plate {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.55), rgb(255 255 255 / 0.3));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.75),
+    0 0 0 1px var(--color-line);
+}
+
+/* --- anodized obsidian --- */
+.obsidian {
+  background: linear-gradient(180deg, #1a1d25 0%, var(--color-obsidian) 100%);
+  color: #e8ebf0;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.08),
+    0 0 0 1px rgb(0 0 0 / 0.5),
+    0 22px 50px -24px rgb(12 14 18 / 0.55);
+}
+
+.btn-obsidian {
+  background: linear-gradient(180deg, #262a34 0%, #111318 100%);
   color: #fff;
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.14),
-    0 8px 20px -10px rgb(13 17 23 / 0.5);
+    inset 0 1px 0 rgb(255 255 255 / 0.16),
+    0 0 0 1px rgb(0 0 0 / 0.55),
+    0 10px 24px -12px rgb(12 14 18 / 0.6);
+  transition:
+    transform 140ms var(--ease-machined),
+    background 160ms var(--ease-machined);
 }
-.btn-ink:hover {
-  background: linear-gradient(180deg, #2c3541 0%, #161b22 100%);
+.btn-obsidian:hover {
+  background: linear-gradient(180deg, #2f3440 0%, #171a21 100%);
+}
+.btn-obsidian:active,
+.btn-glass:active {
+  transform: scale(0.97);
 }
 .btn-glass {
-  background: rgb(255 255 255 / 0.6);
-  border: 1px solid rgb(13 17 23 / 0.1);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9);
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.85), rgb(244 246 249 / 0.7));
+  color: var(--color-ink);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.95),
+    0 0 0 1px var(--color-line-strong),
+    0 6px 16px -10px rgb(12 14 18 / 0.35);
+  transition:
+    transform 140ms var(--ease-machined),
+    background 160ms var(--ease-machined);
 }
 .btn-glass:hover {
-  background: rgb(255 255 255 / 0.9);
+  background: #fff;
+}
+
+/* ciphertext token: bare mono, cipher tint, faint shimmer underline */
+.cipher {
+  font-family: var(--font-mono);
+  color: var(--color-cipher);
+  background-image: linear-gradient(90deg, transparent, rgb(74 86 132 / 0.35), transparent);
+  background-size: 200% 1px;
+  background-repeat: no-repeat;
+  background-position: 0 100%;
+  animation: cipher-shimmer 3.6s linear infinite;
+}
+@keyframes cipher-shimmer {
+  to {
+    background-position: -200% 100%;
+  }
+}
+
+.hairline {
+  border-color: var(--color-line);
 }
 
 :focus-visible {
-  outline: 2px solid #2f4a6b;
+  outline: 2px solid var(--color-ink);
   outline-offset: 2px;
-  border-radius: 6px;
+  border-radius: 8px;
 }
 
 input[type='range'] {
-  accent-color: #2f4a6b;
+  accent-color: var(--color-obsidian);
 }
 
-@keyframes rise {
+/* scrollbars inside obsidian */
+.obsidian ::-webkit-scrollbar {
+  height: 8px;
+}
+.obsidian ::-webkit-scrollbar-thumb {
+  background: rgb(255 255 255 / 0.14);
+  border-radius: 8px;
+}
+
+/* --- motion --- */
+@keyframes enter {
   from {
     opacity: 0;
     transform: translateY(6px);
@@ -108,15 +210,53 @@ input[type='range'] {
     transform: none;
   }
 }
-.rise {
-  animation: rise 0.3s ease-out both;
+.enter {
+  animation: enter 380ms var(--ease-machined) both;
+}
+
+@keyframes signal {
+  0% {
+    left: 0%;
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    left: 100%;
+    opacity: 0;
+  }
+}
+.signal {
+  animation: signal 2.4s var(--ease-machined) infinite;
+}
+
+@keyframes halt {
+  0% {
+    box-shadow: 0 0 0 0 rgb(176 54 42 / 0.35);
+  }
+  100% {
+    box-shadow: 0 0 0 8px rgb(176 54 42 / 0);
+  }
+}
+.halt {
+  animation: halt 700ms var(--ease-machined) 1;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .rise {
-    animation: none;
-  }
   html {
     scroll-behavior: auto;
+  }
+  .enter,
+  .signal,
+  .halt,
+  .cipher {
+    animation: none !important;
+  }
+  * {
+    transition-duration: 1ms !important;
   }
 }

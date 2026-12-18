@@ -1,49 +1,115 @@
-import { ArrowLeft, ArrowRight } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { ArrowLeft, ArrowRight, ChevronDown } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { NODE_REQ, chainScripts, envVars, mcpConfig, quickstart, roadmap } from '../content.ts';
 import { CHAIN_ID, contracts } from '../data.ts';
-import { AddrLink, Badge, CodeBlock, href } from '../ui.tsx';
+import { PasskeyFlow, TrustPipeline } from '../diagrams.tsx';
+import { AddrLink, Cipher, CodeBlock, CopyButton, Mono, StatusDot, href } from '../ui.tsx';
 
-type Doc = { id: string; title: string; body: () => ReactNode };
-
-const C = ({ children }: { children: ReactNode }) => (
-  <code className="rounded bg-black/[0.05] px-1 py-0.5 font-mono text-[0.86em] text-ink">{children}</code>
+// --- prose primitives
+const slug = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '');
+const H = ({ children }: { children: string }) => (
+  <h2
+    id={slug(children)}
+    className="mb-3 mt-12 scroll-mt-28 text-[20px] font-semibold tracking-[-0.02em] text-ink first:mt-0"
+  >
+    {children}
+  </h2>
 );
-const P = ({ children }: { children: ReactNode }) => <p className="mb-4 leading-relaxed text-body">{children}</p>;
-const H = ({ children }: { children: ReactNode }) => (
-  <h3 className="mb-2 mt-8 text-lg font-semibold text-ink">{children}</h3>
+const P = ({ children }: { children: ReactNode }) => (
+  <p className="mb-4 text-[15.5px] leading-[1.7] text-body">{children}</p>
 );
 const UL = ({ children }: { children: ReactNode }) => (
-  <ul className="mb-4 list-disc space-y-1.5 pl-5 leading-relaxed text-body marker:text-dim">{children}</ul>
+  <ul className="mb-5 space-y-2 text-[15.5px] leading-[1.65] text-body [&>li]:relative [&>li]:pl-5 [&>li]:before:absolute [&>li]:before:left-0 [&>li]:before:top-[0.72em] [&>li]:before:h-px [&>li]:before:w-2.5 [&>li]:before:bg-faint">
+    {children}
+  </ul>
 );
+const C = ({ children }: { children: ReactNode }) => (
+  <Mono className="rounded-[5px] bg-black/[0.05] px-1 py-px">{children}</Mono>
+);
+
+function Callout({
+  tone,
+  title,
+  children,
+}: {
+  tone: 'live' | 'blocked' | 'neutral';
+  title: string;
+  children: ReactNode;
+}) {
+  const rail = tone === 'live' ? 'bg-teal' : tone === 'blocked' ? 'bg-ember' : 'bg-ink';
+  return (
+    <aside className="plate relative my-6 overflow-hidden rounded-[12px] py-4 pl-6 pr-5">
+      <span className={`absolute inset-y-0 left-0 w-[3px] ${rail}`} aria-hidden />
+      <p className="micro mb-1.5 text-ink">{title}</p>
+      <div className="text-[14.5px] leading-relaxed text-body">{children}</div>
+    </aside>
+  );
+}
+
+function Table({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
+  return (
+    <div className="mb-6 overflow-x-auto rounded-[12px] ring-1 ring-line">
+      <table className="w-full min-w-[520px] text-left text-[14px]">
+        <thead className="bg-black/[0.03]">
+          <tr>
+            {head.map((h) => (
+              <th key={h} scope="col" className="micro px-4 py-2.5 font-medium">
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-line align-top">
+          {rows.map((r, i) => (
+            <tr key={i}>
+              {r.map((c, j) => (
+                <td key={j} className={`px-4 py-2.5 ${j === 0 ? 'text-ink' : 'text-body'}`}>
+                  {c}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+type Doc = { id: string; title: string; summary: string; keywords: string; body: () => ReactNode };
 
 const DOCS: Doc[] = [
   {
     id: 'introduction',
     title: 'Introduction',
+    summary: 'What Kerb is, and what it is not yet',
+    keywords: 'overview about wallet eip-712',
     body: () => (
       <>
         <P>
           Kerb is a non-custodial spending firewall for AI agents, live on BSC Testnet (chain {CHAIN_ID}). An agent pays
           for HTTP 402 resources through the <C>kerb-mcp</C> server. Its key can only call <C>KerbVault.spend</C>; the
-          per-tx cap, daily budget and spent counter are Zama FHE ciphertexts on chain; only the owner's Passkey can
-          change them.
+          per-tx cap, daily budget and spent counter are <Cipher>euint64</Cipher> ciphertexts on chain, and only the
+          owner's Passkey can change them.
         </P>
         <H>What Kerb is</H>
         <UL>
-          <li>Middleware plus on-chain policy between an agent and its funds, not a wallet app.</li>
-          <li>An MCP server with 2 tools whose outputs never contain caps, budgets, flags, salts or keys.</li>
-          <li>Three contracts on chain {CHAIN_ID}, verified on BscScan.</li>
+          <li>Middleware plus on-chain policy between an agent and its funds. Not a wallet app.</li>
+          <li>An MCP server with two tools whose outputs never contain caps, budgets, flags, salts or keys.</li>
+          <li>Three contracts on chain {CHAIN_ID}, source-verified on BscScan.</li>
         </UL>
-        <H>What it isn't (yet)</H>
+        <Callout tone="neutral" title="Passkey only · no EIP-712 · no wallet login">
+          Owner actions are authorised by a WebAuthn Passkey over <C>KerbVault.adminChallenge</C>. There is no browser
+          wallet login and no EIP-712 signing in the code. This portal is read-only; a write dashboard is roadmap.
+        </Callout>
+        <H>What it is not, yet</H>
         <UL>
-          <li>
-            No browser wallet login and no EIP-712 signatures. Admin auth is a WebAuthn Passkey over{' '}
-            <C>KerbVault.adminChallenge</C>.
-          </li>
-          <li>This portal is read-only. A write dashboard for policies, vendors and MCP config is roadmap.</li>
           <li>Not on mainnet: Zama on BSC is testnet-only today.</li>
+          <li>Not an admin console. Policies, vendors and MCP config are set by scripts and the owner Passkey.</li>
         </UL>
       </>
     ),
@@ -51,158 +117,94 @@ const DOCS: Doc[] = [
   {
     id: 'architecture',
     title: 'Architecture',
+    summary: 'Three trust zones and what crosses each boundary',
+    keywords: 'layers diagram flow mcp adapter chain',
     body: () => (
       <>
-        <P>Three layers. A payment can only take one path, and every layer fails closed.</P>
-        <div className="mb-6 grid gap-3 sm:grid-cols-3">
-          {[
-            [
-              '1 · Agent host',
-              'AI agent (any MCP client) → kerb-mcp (stdio) → adapter: URL guard, price guard, vendor book, Zama encrypt.',
-            ],
-            [
-              '2 · Chain 97',
-              'KerbVault.spend: plaintext checks, SaltedVendorGate staticcall, FHE cap checks, ERC-7984 transfer of amount or encrypted 0.',
-            ],
-            [
-              '3 · Owner',
-              'Passkey → RIP7212PasskeyVerifier for admin calls. packages/api watches events and decrypts latches for the owner.',
-            ],
-          ].map(([t, d]) => (
-            <div key={t} className="glass rounded-xl p-4">
-              <p className="mb-1 text-sm font-semibold text-ink">{t}</p>
-              <p className="text-[13.5px] leading-relaxed text-body">{d}</p>
-            </div>
-          ))}
+        <P>
+          One path for money, three trust zones. Each boundary passes less than the one before it, and every zone fails
+          closed.
+        </P>
+        <div className="my-8">
+          <TrustPipeline interactive={false} stacked />
         </div>
-        <CodeBlock
-          title="flow"
-          code={`AI agent ──MCP──▶ kerb-mcp ──▶ adapter (URL guard · price guard · vendor book)
-                                   │ spend(k, intent, encAmt, vendorProof)
-                                   ▼
-                       KerbVault ──staticcall──▶ SaltedVendorGate
-                       │  euint64 caps · ebool latches
-                       └──confidentialTransfer──▶ cUSDCMock (ERC-7984)
-Owner Passkey ──adminChallenge──▶ RIP7212PasskeyVerifier ──▶ KerbVault
-KerbVault events ──▶ packages/api (owner watcher, self-hosted)`}
+        <H>Repository map</H>
+        <Table
+          head={['Path', 'What it is']}
+          rows={[
+            [<C>contracts/</C>, <>KerbVault.sol, gates/SaltedVendorGate.sol, auth/RIP7212PasskeyVerifier.sol</>],
+            [<C>packages/mcp</C>, 'kerb-mcp stdio server, 2 tools'],
+            [<C>packages/adapter</C>, 'Agent SDK: pay flow, URL and price guards, vendor book, Zama encrypt'],
+            [<C>packages/api</C>, 'Owner watcher, self-hosted. Never in the agent process'],
+            [<C>scripts/</C>, 'probe, deploy, before/after demo, preflight, BscScan verify, ABI export'],
+            [<C>web/</C>, 'This read-only portal'],
+          ]}
         />
-        <H>Repository</H>
-        <UL>
-          <li>
-            <C>contracts/</C>: <C>KerbVault.sol</C>, <C>gates/SaltedVendorGate.sol</C>,{' '}
-            <C>auth/RIP7212PasskeyVerifier.sol</C>
-          </li>
-          <li>
-            <C>packages/mcp</C>, <C>packages/adapter</C>, <C>packages/api</C>
-          </li>
-          <li>
-            <C>scripts/</C> (probe, deploy, demo, verify), <C>test/</C>, <C>deployments/</C>, <C>web/</C> (this portal)
-          </li>
-        </UL>
       </>
     ),
   },
   {
     id: 'quickstart',
     title: 'Quickstart',
+    summary: 'npm, Node, env vars and the real test commands',
+    keywords: 'install setup npm node env tests hardhat price guard',
     body: () => (
       <>
         <P>
-          Tooling: npm (root lockfile, plus a separate one in <C>web/</C>), Node <C>{NODE_REQ}</C>, which runs the
+          Tooling is npm (a root lockfile plus a separate one in <C>web/</C>), Node <C>{NODE_REQ}</C>, which runs the
           TypeScript sources directly, and Prettier. There is no lint script.
         </P>
         <H>Install and build</H>
-        <CodeBlock code={quickstart.install} />
+        <CodeBlock code={quickstart.install} file="terminal" />
         <H>Tests</H>
         <P>The suite runs on Hardhat 3 with a cleartext FHEVM mock: no keys, no network.</P>
-        <CodeBlock code={quickstart.tests} />
+        <CodeBlock code={quickstart.tests} file="terminal" />
         <H>Run</H>
-        <CodeBlock code={quickstart.run} />
-        <H>Environment (.env.example)</H>
+        <CodeBlock code={quickstart.run} file="terminal" />
+        <H>Environment</H>
         <P>
-          Names and notes below are read from .env.example at build time. Values are never shown here; fill testnet-only
-          values in your own .env.
+          Names and notes below are read from <C>.env.example</C> at build time. Values are never shown; put
+          testnet-only values in your own <C>.env</C>.
         </P>
-        <div className="mb-4 overflow-x-auto rounded-xl border hairline bg-white/40">
-          <table className="w-full min-w-[520px] text-left text-sm">
-            <thead className="border-b hairline text-xs uppercase tracking-wide text-dim">
-              <tr>
-                <th scope="col" className="px-3 py-2 font-semibold">
-                  Variable
-                </th>
-                <th scope="col" className="px-3 py-2 font-semibold">
-                  Group
-                </th>
-                <th scope="col" className="px-3 py-2 font-semibold">
-                  Note
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-black/[0.06]">
-              {envVars.map((e) => (
-                <tr key={e.name}>
-                  <td className="px-3 py-2 font-mono text-[12.5px] text-ink">{e.name}</td>
-                  <td className="px-3 py-2 text-dim">{e.group}</td>
-                  <td className="px-3 py-2 text-body">{e.note}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table head={['Variable', 'Group', 'Note']} rows={envVars.map((e) => [<C>{e.name}</C>, e.group, e.note])} />
         <H>Chain 97 scripts</H>
-        <ul className="mb-4 space-y-2">
-          {chainScripts.map((s) => (
-            <li key={s.cmd} className="flex flex-wrap items-center gap-2 text-sm text-body">
-              <C>{s.cmd}</C> {s.what}{' '}
-              {s.sends ? <Badge tone="pause">Sends testnet txs</Badge> : <Badge tone="neutral">No txs</Badge>}
-            </li>
-          ))}
-        </ul>
+        <Table
+          head={['Command', 'What it does', 'Transactions']}
+          rows={chainScripts.map((s) => [
+            <C>{s.cmd}</C>,
+            s.what,
+            s.sends ? (
+              <StatusDot status="blocked">Sends testnet txs</StatusDot>
+            ) : (
+              <StatusDot status="neutral">None</StatusDot>
+            ),
+          ])}
+        />
       </>
     ),
   },
   {
     id: 'mcp',
     title: 'MCP Tools & Safety Guards',
+    summary: 'The two tools, the guards before payment, fail-closed behaviour',
+    keywords: 'kerb_spend_b402 kerb_status url guard price guard vendor fail closed deferred approval_needed',
     body: () => (
       <>
         <P>
-          kerb-mcp is the only surface the LLM sees. It registers exactly two tools; every output is a strict Zod
+          kerb-mcp is the only surface the LLM sees. It registers exactly two tools, and every output is a strict Zod
           object.
         </P>
-        <div className="mb-6 overflow-x-auto rounded-xl border hairline bg-white/40">
-          <table className="w-full min-w-[560px] text-left text-sm">
-            <thead className="border-b hairline text-xs uppercase tracking-wide text-dim">
-              <tr>
-                <th scope="col" className="px-3 py-2 font-semibold">
-                  Tool
-                </th>
-                <th scope="col" className="px-3 py-2 font-semibold">
-                  Input
-                </th>
-                <th scope="col" className="px-3 py-2 font-semibold">
-                  Output
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-black/[0.06] align-top">
-              <tr>
-                <td className="px-3 py-2 font-mono text-[12.5px] text-ink">kerb_spend_b402</td>
-                <td className="px-3 py-2 text-body">
-                  url (http/https), purposeHash (bytes32), maxExpectedPrice (integer string)
-                </td>
-                <td className="px-3 py-2 text-body">
-                  status SETTLED | APPROVAL_NEEDED | DEFERRED, txHash?, reqId?, resource? (≤ 8 KB, untrusted)
-                </td>
-              </tr>
-              <tr>
-                <td className="px-3 py-2 font-mono text-[12.5px] text-ink">kerb_status</td>
-                <td className="px-3 py-2 text-body">compartmentId (bytes32)</td>
-                <td className="px-3 py-2 text-body">active, cooldownSec, nextNonce</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <Table
+          head={['Tool', 'Input', 'Output']}
+          rows={[
+            [
+              <C>kerb_spend_b402</C>,
+              'url (http/https), purposeHash (bytes32), maxExpectedPrice (integer string)',
+              'status SETTLED | APPROVAL_NEEDED | DEFERRED, txHash?, reqId?, resource? (≤ 8 KB, untrusted)',
+            ],
+            [<C>kerb_status</C>, 'compartmentId (bytes32)', 'active, cooldownSec, nextNonce'],
+          ]}
+        />
         <H>Guards before any payment</H>
         <UL>
           <li>
@@ -210,99 +212,99 @@ KerbVault events ──▶ packages/api (owner watcher, self-hosted)`}
             redirects refused.
           </li>
           <li>
-            Price guard: price ≤ <C>maxExpectedPrice</C>, and when <C>KERB_MAX_PRICE_JUMP_BPS</C> is set, price ≤ last
-            paid × (1 + bps / 10 000). Otherwise APPROVAL_NEEDED, no tx.
+            Price guard: price ≤ <C>maxExpectedPrice</C>; when <C>KERB_MAX_PRICE_JUMP_BPS</C> is set, price ≤ last paid
+            × (1 + bps / 10 000). Otherwise APPROVAL_NEEDED and no tx.
           </li>
-          <li>Vendor book: the recipient and category must have a salt. Unknown vendor: APPROVAL_NEEDED, no tx.</li>
-          <li>Chain id must match the invoice.</li>
+          <li>Vendor book: the recipient and category must have a salt. Unknown vendor: APPROVAL_NEEDED and no tx.</li>
+          <li>The invoice chain id must match the RPC chain.</li>
         </UL>
         <H>Fail-closed behaviour</H>
         <UL>
           <li>One payment attempt per call. After a tx is sent the adapter never retries with a new h402.</li>
           <li>
-            Any error before payment returns DEFERRED; a refusal or failure after payment returns APPROVAL_NEEDED with
-            the txHash for the owner.
+            Errors before payment return DEFERRED; a refusal or failure after payment returns APPROVAL_NEEDED with the
+            txHash for the owner.
           </li>
           <li>
             Tool handlers catch everything and return a fixed safe value. Errors and reasons never reach the model.
           </li>
         </UL>
-        <H>Zero secret leakage</H>
-        <UL>
-          <li>
-            kerb-mcp reads only <C>AGENT_PRIVATE_KEY</C> and deletes owner, deployer and merchant keys and{' '}
-            <C>OWNER_API_TOKEN</C> from its environment at startup.
-          </li>
-          <li>It builds no decryptor, and the agent address has no ACL on any policy ciphertext.</li>
-          <li>Logs go to stderr and carry messages, never values. stdout carries MCP frames only.</li>
-        </UL>
+        <Callout tone="blocked" title="Zero key and salt exposure">
+          kerb-mcp reads only <C>AGENT_PRIVATE_KEY</C>, deletes owner, deployer and merchant keys and{' '}
+          <C>OWNER_API_TOKEN</C> from its environment at startup, and builds no decryptor. The agent address has no ACL
+          on any policy ciphertext. Logs go to stderr and carry messages, never values.
+        </Callout>
         <H>Client config</H>
-        <CodeBlock title="claude_desktop_config.json / MCP client" code={mcpConfig} />
+        <CodeBlock code={mcpConfig} file="claude_desktop_config.json" lang="json" />
       </>
     ),
   },
   {
     id: 'contracts',
     title: 'Contracts & Passkey Auth',
+    summary: 'KerbVault FHE checks, SaltedVendorGate, adminChallenge',
+    keywords: 'kerbvault saltedvendorgate rip7212 passkey adminchallenge euint64 ebool webauthn',
     body: () => (
       <>
-        <ul className="mb-6 space-y-2">
+        <div className="mb-8 divide-y divide-line rounded-[12px] ring-1 ring-line">
           {contracts.slice(0, 3).map((c) => (
-            <li
-              key={c.name}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border hairline bg-white/40 px-4 py-2.5"
-            >
+            <div key={c.name} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
               <span className="font-medium text-ink">{c.name}</span>
-              <AddrLink address={c.address} />
-            </li>
+              <span className="flex items-center gap-1">
+                <AddrLink address={c.address} />
+                <CopyButton text={c.address} iconOnly label="Copy address" />
+              </span>
+            </div>
           ))}
-        </ul>
+        </div>
         <H>KerbVault</H>
         <UL>
           <li>
-            Per compartment: <C>euint64</C> per-tx cap, daily budget and spent-in-window; <C>ebool</C> frozen and
-            soft-paused latches. Daily window: <C>EPOCH_DURATION</C> = 1 day.
+            Per compartment: <Cipher>euint64</Cipher> per-tx cap, daily budget and spent-in-window;{' '}
+            <Cipher>ebool</Cipher> frozen and soft-paused latches. Window: <C>EPOCH_DURATION</C> = 1 day.
           </li>
           <li>
             <C>spend</C> checks, before any FHE work: emergency pause, session active, sender is the agent signer,
             deadline, nonce, cooldown, and that <C>keccak256(k, h402)</C> was not used.
           </li>
           <li>
-            Under FHE: <C>withinTx</C> and <C>withinDay</C> decide <C>select(ok, amt, 0)</C>. Over the per-tx cap
+            Under FHE, <C>withinTx</C> and <C>withinDay</C> decide <C>select(ok, amt, 0)</C>. Over the per-tx cap
             latches frozen; over the daily budget latches soft-paused. The outcome is never branched on in plaintext.
           </li>
           <li>
-            Ciphertexts are readable only by the vault and the owner viewer (plus an optional auditor for settled
-            amounts).
+            Ciphertexts are readable only by the vault and the owner viewer, plus an optional auditor for settled
+            amounts.
           </li>
         </UL>
         <H>SaltedVendorGate</H>
         <UL>
           <li>
-            Commitment = <C>keccak256(abi.encode(k, recipient, catId, salt))</C>, stored per policy root. The vendor
-            proof is exactly the 32-byte salt.
+            Commitment = <C>keccak256(abi.encode(k, recipient, catId, salt))</C> per policy root. The vendor proof is
+            exactly the 32-byte salt.
           </li>
           <li>
             Only the vault can set commitments, through a Passkey-signed <C>setVendorCommitments</C>. A failing gate
             latches the session frozen and moves nothing.
           </li>
         </UL>
-        <H>RIP7212PasskeyVerifier and adminChallenge</H>
+        <H>Passkey adminChallenge</H>
         <P>
-          Every admin call (configure, vendor commitments, unfreeze, emergency pause, auditor, rotate Passkey) needs a
-          WebAuthn assertion over:
+          Every admin call (configure, vendor commitments, unfreeze, emergency pause, auditor, rotate Passkey) runs this
+          sequence:
         </P>
+        <PasskeyFlow />
         <CodeBlock
-          title="KerbVault.sol"
-          code={`adminChallenge(selector, paramsHash) =
-  keccak256(abi.encode(ADMIN_DOMAIN, block.chainid, address(this), selector, adminNonce, paramsHash))
+          file="contracts/KerbVault.sol"
+          lang="solidity"
+          code={`function adminChallenge(bytes4 selector, bytes32 paramsHash) public view returns (bytes32) {
+    return keccak256(abi.encode(ADMIN_DOMAIN, block.chainid, address(this), selector, adminNonce, paramsHash));
+}
 // ADMIN_DOMAIN = keccak256("KERB_ADMIN_V1"); adminNonce increments on every success`}
         />
         <P>
           The verifier pins the rpId hash and the exact <C>"origin":"…"</C> field (<C>localhost</C>,{' '}
-          <C>http://localhost:5173</C> for this deployment), requires user verification, and checks the P-256 signature
-          through the RIP-7212 precompile at <C>0x100</C>. The chain 97 run used a software P-256 key that produces real
-          WebAuthn assertions, not a hardware authenticator.
+          <C>http://localhost:5173</C> for this deployment) and requires user verification. The chain {CHAIN_ID} run
+          used a software P-256 key that produces real WebAuthn assertions, not a hardware authenticator.
         </P>
       </>
     ),
@@ -310,67 +312,64 @@ KerbVault events ──▶ packages/api (owner watcher, self-hosted)`}
   {
     id: 'security',
     title: 'Security Model & Threat Boundaries',
+    summary: 'Trust boundaries, what an attacker gets, known limits',
+    keywords: 'threat model attacker injection replay side channel',
     body: () => (
       <>
         <H>Trust boundaries</H>
         <UL>
+          <li>The LLM is untrusted. It sees a status, a tx hash and merchant data marked untrusted.</li>
           <li>
-            The LLM is untrusted. It sees tool outputs only: a status, a tx hash and merchant data marked untrusted.
+            The kerb-mcp process holds the agent key and vendor salts. Run it outside the agent's tool sandbox. The
+            agent key holds gas only and cannot change policy.
           </li>
           <li>
-            The kerb-mcp process holds the agent key and vendor salts. Anyone with OS access to it can read them, so run
-            it outside the agent's tool sandbox. The agent key holds gas only and cannot change policy.
-          </li>
-          <li>
-            The owner watcher (packages/api) holds the owner-viewer key. It runs on the owner's machine, never in the
-            agent process. Escalations need the owner token.
+            The owner watcher (packages/api) holds the owner-viewer key, runs on the owner's machine, and needs the
+            owner token for escalations.
           </li>
           <li>Policy changes need the owner's Passkey, checked on chain.</li>
         </UL>
         <H>What an attacker gets</H>
-        <UL>
-          <li>Prompt injection: can ask for a payment; over the cap moves an encrypted 0 and freezes the session.</li>
-          <li>
-            Injected recipient: refused by the vendor book; a raw tx with a forged salt fails the gate and freezes the
-            session.
-          </li>
-          <li>Replay: blocked by nonce, deadline, cooldown and the used-h402 map.</li>
-          <li>
-            Side channels: settled and blocked spends differ by about 0.17% gas. A failed vendor gate exits early and is
-            visible by design.
-          </li>
-          <li>
-            Bounded feedback: each call still reveals one status (paid or not). That is a few bits per call, not zero.
-          </li>
-        </UL>
-        <H>Known limits</H>
-        <P>See docs/AUDIT_SELF_REVIEW.md in the repo for open findings and the BscScan compiler warning review.</P>
+        <Table
+          head={['Attempt', 'Result']}
+          rows={[
+            ['Prompt injection asks for more', 'Over the cap moves an encrypted 0 and freezes the session'],
+            [
+              'Injected recipient',
+              'Refused by the vendor book; a raw tx with a forged salt fails the gate and freezes the session',
+            ],
+            ['Replay', 'Blocked by nonce, deadline, cooldown and the used-h402 map'],
+            [
+              'Gas side channel',
+              'Settled and blocked spends differ by about 0.17% gas; a failed vendor gate exits early, visible by design',
+            ],
+            ['Repeated probing', 'Each call reveals one status (paid or not): a few bits per call, not zero'],
+          ]}
+        />
+        <Callout tone="neutral" title="Known limits">
+          Open findings and the BscScan compiler-warning review are in <C>docs/AUDIT_SELF_REVIEW.md</C> in the repo.
+        </Callout>
       </>
     ),
   },
   {
     id: 'roadmap',
     title: 'Live vs. Roadmap',
+    summary: 'What runs today and what has no code yet',
+    keywords: 'roadmap planned paymaster multi-region gateway profile mainnet',
     body: () => (
       <>
-        <P>
-          Live: the three contracts on chain {CHAIN_ID}, kerb-mcp with 2 tools, the adapter guards, the owner watcher
-          and this read-only portal. Everything below has no code yet.
-        </P>
-        <ul className="space-y-2">
-          {roadmap.map((r) => (
-            <li key={r.item} className="rounded-xl border border-dashed border-black/20 bg-white/25 px-4 py-3">
-              <span className="flex flex-wrap items-center gap-2 font-medium text-ink">
-                {r.item} <Badge tone="roadmap">Roadmap</Badge>
-              </span>
-              <span className="text-sm text-body">{r.note}</span>
-            </li>
-          ))}
-        </ul>
+        <Callout tone="live" title="Live today">
+          The three contracts on chain {CHAIN_ID}, kerb-mcp with two tools, the adapter guards, the owner watcher and
+          this read-only portal.
+        </Callout>
+        <Table head={['Roadmap item', 'Status']} rows={roadmap.map((r) => [r.item, r.note])} />
       </>
     ),
   },
 ];
+
+export const DOC_INDEX = DOCS.map(({ id, title, summary, keywords }) => ({ id, title, summary, keywords }));
 
 export default function Docs({ section }: { section?: string }) {
   const idx = Math.max(
@@ -380,55 +379,128 @@ export default function Docs({ section }: { section?: string }) {
   const doc = DOCS[idx]!;
   const prev = DOCS[idx - 1];
   const next = DOCS[idx + 1];
+  const article = useRef<HTMLDivElement>(null);
+  const [toc, setToc] = useState<{ id: string; text: string }[]>([]);
+  const [navOpen, setNavOpen] = useState(false);
+  useEffect(() => {
+    setNavOpen(false);
+    const hs = article.current?.querySelectorAll<HTMLHeadingElement>('h2[id]') ?? [];
+    setToc([...hs].map((h) => ({ id: h.id, text: h.textContent ?? '' })));
+  }, [doc.id]);
+
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[220px_minmax(0,1fr)]">
-      <nav aria-label="Docs" className="lg:sticky lg:top-24 lg:h-fit">
-        <p className="mb-2 px-3 text-xs font-semibold uppercase tracking-[0.14em] text-dim">Docs</p>
-        <ul className="flex gap-1 overflow-x-auto pb-2 lg:flex-col lg:overflow-visible lg:pb-0">
-          {DOCS.map((d) => (
-            <li key={d.id} className="shrink-0">
-              <a
-                href={href('docs', d.id)}
-                aria-current={d.id === doc.id ? 'page' : undefined}
-                className={`block rounded-lg px-3 py-2 text-sm transition ${d.id === doc.id ? 'bg-white font-semibold text-ink shadow-sm' : 'text-body hover:bg-white/60 hover:text-ink'}`}
-              >
-                {d.title}
-              </a>
-            </li>
-          ))}
-        </ul>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)_200px] xl:gap-12">
+      <nav aria-label="Docs sections" className="lg:sticky lg:top-28 lg:h-fit">
+        <button
+          type="button"
+          onClick={() => setNavOpen((o) => !o)}
+          aria-expanded={navOpen}
+          aria-controls="docs-nav"
+          className="glass flex w-full cursor-pointer items-center justify-between rounded-[12px] px-4 py-3 text-[14px] font-medium text-ink lg:hidden"
+        >
+          <span>
+            <span className="micro mr-2">docs</span>
+            {doc.title}
+          </span>
+          <ChevronDown
+            size={16}
+            className={`transition-transform duration-200 ${navOpen ? 'rotate-180' : ''}`}
+            aria-hidden
+          />
+        </button>
+        <div id="docs-nav" className={`${navOpen ? 'block' : 'hidden'} glass mt-2 rounded-[14px] p-2 lg:mt-0 lg:block`}>
+          <p className="micro hidden px-3 pb-2 pt-2 lg:block">documentation</p>
+          <ul>
+            {DOCS.map((d) => (
+              <li key={d.id}>
+                <a
+                  href={href('docs', d.id)}
+                  aria-current={d.id === doc.id ? 'page' : undefined}
+                  className={`relative block rounded-[9px] px-3 py-2 text-[14px] transition-colors duration-150 ${
+                    d.id === doc.id
+                      ? 'bg-white font-medium text-ink shadow-[0_1px_2px_rgb(12_14_18/0.1)]'
+                      : 'text-body hover:bg-white/50 hover:text-ink'
+                  }`}
+                >
+                  {d.title}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
       </nav>
-      <article className="glass min-w-0 rounded-2xl p-6 sm:p-10">
-        <h1 id={doc.id} className="mb-6 text-3xl font-semibold tracking-tight text-ink">
-          {doc.title}
-        </h1>
-        <div className="text-[15.5px]">{doc.body()}</div>
-        <div className="mt-10 grid gap-3 border-t hairline pt-6 sm:grid-cols-2">
+
+      <article ref={article} className="min-w-0" aria-labelledby="doc-title">
+        <header className="mb-10 border-b hairline pb-8">
+          <p className="micro">
+            docs · {String(idx + 1).padStart(2, '0')} / {String(DOCS.length).padStart(2, '0')}
+          </p>
+          <h1
+            id="doc-title"
+            className="mt-3 text-[clamp(2rem,3.4vw,2.9rem)] font-semibold leading-[1.06] tracking-[-0.035em] text-ink"
+          >
+            {doc.title}
+          </h1>
+          <p className="mt-3 max-w-[60ch] text-[16px] text-dim">{doc.summary}.</p>
+        </header>
+        <div key={doc.id} className="enter max-w-[68ch]">
+          {doc.body()}
+        </div>
+
+        <nav
+          aria-label="Previous and next"
+          className="mt-16 grid max-w-[68ch] grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2"
+        >
           {prev ? (
-            <a href={href('docs', prev.id)} className="btn-glass flex items-center gap-2 rounded-xl px-4 py-3 text-sm">
-              <ArrowLeft size={16} aria-hidden />
-              <span>
-                <span className="block text-xs text-dim">Previous</span>
-                <span className="font-medium text-ink">{prev.title}</span>
+            <a
+              href={href('docs', prev.id)}
+              className="plate group flex flex-col rounded-[14px] px-5 py-4 transition-colors duration-150 hover:bg-white/70"
+            >
+              <span className="micro flex items-center gap-1.5">
+                <ArrowLeft size={12} aria-hidden /> previous
               </span>
+              <span className="mt-1.5 text-[15px] font-medium text-ink">{prev.title}</span>
             </a>
           ) : (
-            <span />
+            <span className="hidden sm:block" />
           )}
           {next && (
             <a
               href={href('docs', next.id)}
-              className="btn-glass flex items-center justify-end gap-2 rounded-xl px-4 py-3 text-right text-sm sm:col-start-2"
+              className="plate group flex flex-col items-end rounded-[14px] px-5 py-4 text-right transition-colors duration-150 hover:bg-white/70"
             >
-              <span>
-                <span className="block text-xs text-dim">Next</span>
-                <span className="font-medium text-ink">{next.title}</span>
+              <span className="micro flex items-center gap-1.5">
+                next <ArrowRight size={12} aria-hidden />
               </span>
-              <ArrowRight size={16} aria-hidden />
+              <span className="mt-1.5 text-[15px] font-medium text-ink">{next.title}</span>
             </a>
           )}
-        </div>
+        </nav>
       </article>
+
+      <aside aria-label="On this page" className="hidden xl:sticky xl:top-28 xl:block xl:h-fit">
+        {toc.length > 0 && (
+          <>
+            <p className="micro mb-3">on this page</p>
+            <ul className="space-y-2 border-l hairline">
+              {toc.map((t) => (
+                <li key={t.id}>
+                  <a
+                    href={`#${t.id}`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      document.getElementById(t.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }}
+                    className="-ml-px block border-l border-transparent pl-3 text-[13.5px] text-dim transition-colors duration-150 hover:border-ink hover:text-ink"
+                  >
+                    {t.text}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </aside>
     </div>
   );
 }

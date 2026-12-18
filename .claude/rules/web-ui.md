@@ -6,8 +6,9 @@ paths:
 # Web UI rules (`web/`)
 
 `web/` is a **read-only developer portal** (Vite 8 + React 19 + TypeScript + Tailwind 4 + Lucide), not Next.js and not
-an admin dashboard. Hash routes `#/overview`, `#/playground`, `#/proofs`, `#/docs/<section>` (`src/ui.tsx` `useRoute`);
-pages in `src/pages/`, shared copy in `src/content.ts`, the Playground's local rule model in `src/sim.ts`.
+an admin dashboard. Hash routes `#/overview`, `#/playground[/<preset>]`, `#/proofs[/<txHash>|/contract-<Name>]`, `#/docs/<section>`
+(`src/ui.tsx` `useRoute`); pages in `src/pages/`, shared copy in `src/content.ts`, diagrams in `src/diagrams.tsx`,
+the ⌘K / Ctrl+K quick-jump in `src/CommandPalette.tsx`, the Playground's local rule model in `src/sim.ts`.
 Data contract: `docs/FRONTEND_HANDOFF.md`. An interactive dashboard (wallet/passkey login, policy setup, MCP config
 generator) is Planned / Roadmap; label it so in any copy.
 
@@ -29,13 +30,21 @@ generator) is Planned / Roadmap; label it so in any copy.
 - Keep port 5173 with `strictPort`: it matches the deployed Passkey origin `http://localhost:5173`.
 
 ## Design direction
-- Clean, minimal **light silver canvas with frosted liquid glass** (iOS-style), ink text, fully responsive, no clutter.
-  Reuse tokens and classes in `src/index.css` before adding new ones: `--color-ink`/`body`/`dim` text,
-  `--color-steel` = allowed/pass, `--color-ember` = blocked, `--color-champ` = paused, `.glass`, `.glass-bar`,
-  `.btn-ink`, `.btn-glass`, `.chrome`. **No green** anywhere (user preference). Code blocks are dark (`--color-code`).
-- Grids need `minmax(0,1fr)` columns so code blocks scroll instead of widening the page on mobile.
-- Fonts: Space Grotesk Variable (sans), JetBrains Mono Variable (hashes, numbers with `.num`). Icons: `lucide-react`.
-- Accessible contrast on glass, visible focus states, `prefers-reduced-motion` respected for any animation.
+- **Machined silver canvas** (multi-point light + ~1.8% SVG grain on `body`), **liquid glass** only for floating
+  chrome and focal surfaces (`.glass`, `.glass-strong`), quiet in-flow plates (`.plate`), and **anodized obsidian**
+  (`.obsidian`, `.btn-obsidian`) for terminals, ciphertext and the primary action. Tokens live in `src/index.css`.
+- One cool titanium neutral family (`ink`, `body`, `dim`, `faint`, `line`). Exactly three semantic accents:
+  `teal` = verified / allowed / settled, `ember` = blocked / drained / fail-closed, `cipher` = encrypted
+  `euint64`/`ebool` tokens only (`<Cipher>`). The user approved teal for "allowed"; no other green.
+- No pill soup: status is a 6px dot + label (`<StatusDot>`), one per row; labels are tracked mono `.micro`;
+  Solidity types are bare inline mono. Radii: controls 10px, panels 16–18px.
+- Fonts: Geist Variable (sans, display tracking about -0.035em) and Geist Mono Variable; `.tabular`/`.num` on every
+  gas, timing, bps, percentage and address. Body copy 14.5–16px, captions at least 12px, prose ≤ 68ch.
+- Vary section geometry (split, hairline metric rail, pipeline, spec ledger, drawer); never repeat the same
+  eyebrow → heading → card grid rhythm twice. Motion: `--ease-machined`, short, and off under `prefers-reduced-motion`.
+- Grids use `minmax(0,1fr)` columns so code scrolls instead of widening the page. Check 390, 768, 1280, 1440 px.
+- Overlays (drawer) render through a portal: page content sits inside a transformed `.enter` wrapper.
+- Icons: `lucide-react` only, with a label or `aria-hidden`.
 
 ## Commands (inside `web/`, own lockfile; npm only)
 ```bash
