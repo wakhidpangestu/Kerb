@@ -1,9 +1,9 @@
 {
-  "probedAt": "2026-12-17T17:55:59.998Z",
+  "probedAt": "2026-12-18T02:06:22.562Z",
   "rpc": "https://bsc-testnet.bnbchain.org",
   "chainId": 97,
-  "blockNumber": "149045678",
-  "blockTimestamp": "1797530155",
+  "blockNumber": "149110833",
+  "blockTimestamp": "1797559578",
   "codeSizeBytes": {
     "cUSDCMock": 212,
     "USDCMock": 4482,
@@ -65,7 +65,7 @@
     "endpoint": "/v2/keyurl",
     "httpStatus": 200,
     "reachable": true,
-    "latencyMs": 284
+    "latencyMs": 929
   },
-  "elapsedMs": 3329
+  "elapsedMs": 3820
 }
