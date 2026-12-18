@@ -102,3 +102,48 @@ export const mcpColdRow = latency.find((l) => l.what.startsWith('kerb-mcp stdio'
 export const fmtGas = (g: bigint) => g.toLocaleString('en-US');
 export const fmtS = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 export const short = (h: string, n = 4) => `${h.slice(0, 2 + n)}…${h.slice(-n)}`;
+
+// --- unified ledger for the execution console
+export type Side = 'before' | 'after';
+export type Moment = 'drain' | 'freeze' | 'unfreeze' | undefined;
+export type LedgerRow = TxRow & {
+  side: Side;
+  idx: number;
+  badges: Badge[];
+  amount?: string; // USDC, parsed from the run's own label
+  moment: Moment;
+  security: boolean;
+  e2e?: number;
+};
+
+const amountOf = (label: string) => label.match(/(?:transfer|spend \(|over-limit \(|hit \()\s*([\d.]+)/)?.[1] ?? label.match(/\(([\d.]+) USDC/)?.[1];
+
+function momentOf(r: TxRow, side: Side, badges: Badge[]): Moment {
+  if (side === 'before' && badges.includes('drained')) return 'drain';
+  if (side === 'after' && r.outcome === 'APPROVAL_NEEDED' && badges.includes('frozen')) return 'freeze';
+  if (side === 'after' && /^unfreezeSession/.test(r.label)) return 'unfreeze';
+  return undefined;
+}
+
+export const ledger: LedgerRow[] = [
+  ...before.map((r, i) => ({ r, side: 'before' as const, i })),
+  ...after.map((r, i) => ({ r, side: 'after' as const, i })),
+].map(({ r, side, i }) => {
+  const badges = badgesFor(r, side, i);
+  const moment = momentOf(r, side, badges);
+  return {
+    ...r,
+    side,
+    idx: i,
+    badges,
+    amount: amountOf(r.label),
+    moment,
+    security: badges.some((b) => b === 'drained' || b === 'frozen' || b === 'softPaused' || b === 'APPROVAL_NEEDED') || moment === 'unfreeze',
+    e2e: e2eMs(r),
+  };
+});
+
+export const maxGas = ledger.reduce((m, r) => (BigInt(r.gasUsed) > m ? BigInt(r.gasUsed) : m), 0n);
+export const adapterRefusal = checks.find((c) => c.name.includes('adapter refuses attacker vendor'));
+export const mcpSpend = checks.find((c) => c.name.includes('kerb_spend_b402 SETTLED'));
+export const mcpTools = checks.find((c) => c.tools)?.tools ?? [];
