@@ -49,3 +49,28 @@ Deployed: KerbVault `0xcdb052b0ca06154ca71a26837df208ebecff8bcc`, RIP7212Passkey
 | L7 | `packages/api` (owner watcher) holds the owner-viewer key. | Trust boundary | Documented as an owner self-hosted service behind `OWNER_API_TOKEN`. |
 
 No secret was printed or committed: `.env*` and `.kerb/` are gitignored, and the only env file in git is `.env.example`.
+
+## 5. BscScan compiler warnings (solc 0.8.27)
+
+BscScan lists 10 known Solidity bugs for `v0.8.27+commit.40a35a09` on all three contracts (the popup shows one of them, `YulOptimizerKnowledgeBaseStaleBookkeeping`, with a blank name). BscScan shows every bug of the version and does not check whether a contract can trigger it. Source: the official `docs/bugs.json` and `docs/bugs_by_version.json` in the ethereum/solidity repo (checked 2026-12-18).
+
+Build settings: `viaIR: true`, optimizer on (800 runs, so the Yul optimizer runs), ABI coder v2, `evmVersion: cancun`. Scope: the 31 non-test sources compiled into the three contracts, including `@fhevm/solidity@0.14.9`, `@openzeppelin/confidential-contracts@0.5.3` and `@openzeppelin/contracts@5.6.1`.
+
+| # | Bug (severity, fixed in) | Trigger | Kerb | Verdict |
+|---|---|---|---|---|
+| 1 | UnusedStoreEliminatorStaleOverlap (low, 0.9.1) | Yul optimizer; offsets from a reassigned or loop-declared variable, in practice a storage array indexed by a variable changed in a branch, or inline assembly | No storage arrays in Kerb code. Library inline assembly exists (FHE/Impl, OZ P256/WebAuthn/Strings). Not fixed in any 0.8.x release, so no compiler switch removes it. | Not excluded by static check; mitigated by 66/66 tests and 16/16 live checks on the exact deployed bytecode |
+| 2 | ABIDecodeStaticArrayMemoryAliasing (very low, 0.9.0) | ABI coder v1 and legacy pipeline | ABI coder v2, viaIR | Not applicable |
+| 3 | OverlappingRecursiveStorageStructCopyCorruption (medium, 0.8.39) | Legacy pipeline | viaIR | Not applicable |
+| 4 | OverlappingRecursiveStorageStructCopyCorruptionViaIR (medium, 0.8.39) | Struct that contains a dynamic array of its own type, copied into itself | AST scan: no recursive struct in any source | Not applicable |
+| 5 | YulOptimizerKnowledgeBaseStaleBookkeeping (low, 0.8.38) | Optimized IR, specific code shapes | 0.8.39 output is semantically identical (see below) | Not triggered |
+| 6 | MisorderedNamedParametersInRequireWithCustomErrors (very low, 0.8.37) | `require(cond, Err({b: .., a: ..}))` via IR | 14 `require(cond, Err(...))` calls (all in OZ ERC7984), none with named parameters | Not applicable |
+| 7 | MemoryByteArrayElementDeleteClearsWholeWord (low/medium, 0.8.37) | Legacy pipeline; `delete b[i]` on `bytes memory` | viaIR; no `delete` anywhere | Not applicable |
+| 8 | SpillSlotCollisionAcrossMutualRecursion (low/medium, 0.8.37) | viaIR + a cycle of mutually recursive functions | Call graph of 1,278 functions (3,022 call edges, overrides resolved): no recursion | Not applicable |
+| 9 | UnsoundSpillInMutualRecursion (medium, 0.8.36) | viaIR + intersecting recursive cycles | No recursion (same call graph) | Not applicable |
+| 10 | LostStorageArrayWriteOnSlotOverflow (low, 0.8.32) | Clearing/copying a storage array that straddles slot 2^256 | No storage arrays, no `delete`/`push`/`pop` in any source | Not applicable |
+
+**Differential check with solc 0.8.39** (latest 0.8.x, fixes bugs 3 to 10). The same sources and settings compiled with 0.8.39 pass 66/66 tests. The runtime code of all three contracts is identical to the deployed 0.8.27 code except one equivalent dispatcher rewrite (`iszero(lt(calldatasize(), 4))` became `gt(calldatasize(), 3)`, one byte shorter) and the jump offsets that shift by that byte. Constructor code is opcode-identical apart from offsets and lengths. So none of the bugs fixed between 0.8.27 and 0.8.39 changed the code Kerb runs.
+
+**Can the warning be removed?** No. 0.8.39 still lists 2 bugs (1 and 2), and 0.9.0 still lists bug 1 and is a breaking release that `pragma ^0.8.24` / `^0.8.27` in `@fhevm/solidity` and OZ do not accept. A redeploy with 0.8.39 would only shorten the list from 10 to 2, with semantically identical bytecode.
+
+**Decision:** keep the verified 2026-12-18 deployment. No redeploy for compiler warnings.
