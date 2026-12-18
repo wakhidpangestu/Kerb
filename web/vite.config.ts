@@ -11,16 +11,18 @@ const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const apiTarget = process.env.KERB_API_TARGET;
 
 // Port 5173 matches the deployment's Passkey relying party (rpId=localhost, origin=http://localhost:5173).
-// The dev server may read only this app plus the two public data folders; never the repo root (.env lives there).
+// The dev server may read only this app, the public data files and the placeholder-only .env.example; never the repo root (.env lives there).
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   envPrefix: 'KERB_PUBLIC_',
+  // Boolean only: tells the app whether the /kerb-api proxy exists, so it doesn't poll a 404 when the API is off.
+  define: { __KERB_API_PROXY__: JSON.stringify(Boolean(apiTarget)) },
   server: {
     host: 'localhost',
     port: 5173,
     strictPort: true,
     proxy: apiTarget ? { '/kerb-api': { target: apiTarget, changeOrigin: true, rewrite: (p) => p.replace(/^\/kerb-api/, '') } } : undefined,
-    fs: { strict: true, allow: [here('.'), here('../deployments'), here('../docs/TESTNET_BENCHMARKS.md'), here('../docs/phase2-test-output.txt')] },
+    fs: { strict: true, allow: [here('.'), here('../deployments'), here('../docs/TESTNET_BENCHMARKS.md'), here('../docs/phase2-test-output.txt'), here('../.env.example')] },
   },
   preview: { host: 'localhost', port: 5173, strictPort: true },
 });

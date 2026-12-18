@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 
+declare const __KERB_API_PROXY__: boolean;
+
 export type TraceEvent = { id: string; event: string; txHash: string; blockNumber: string; gasUsed: string; compartment?: string; recipient?: string };
 export type ApiState = { mode: 'static' } | { mode: 'live'; vault: string; trace: TraceEvent[]; at: number };
 
@@ -17,6 +19,7 @@ async function getJson<T>(path: string): Promise<T> {
 export function useOwnerApi(intervalMs = 15000): ApiState {
   const [state, setState] = useState<ApiState>({ mode: 'static' });
   useEffect(() => {
+    if (!__KERB_API_PROXY__) return;
     let alive = true;
     const tick = async () => {
       try {
