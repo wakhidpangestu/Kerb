@@ -1,14 +1,17 @@
-import { ArrowRight, ArrowUpRight, Check, Copy, KeyRound, Lock, PauseCircle, Search, ShieldAlert, X } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { ArrowRight, ArrowUpRight, Check, ChevronDown, Copy, KeyRound, Lock, PauseCircle, RotateCcw, ShieldAlert, ShieldCheck, Zap } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 
 import { useOwnerApi } from './api.ts';
+
 import {
   adapterRefusal,
-  after,
-  CHAIN_ID,
+  checkBy,
   checks,
+  CHAIN_ID,
   coldStart,
   contracts,
+  drains,
+  findAfter,
   fmtGas,
   fmtS,
   ledger,
@@ -16,8 +19,9 @@ import {
   mcpColdRow,
   mcpSpend,
   mcpTools,
-  meta,
+  merchantVerify,
   metrics,
+  mockSpreadGas,
   scanAddr,
   scanTx,
   short,
@@ -25,116 +29,110 @@ import {
   type LedgerRow,
 } from './data.ts';
 
+const passed = checks.filter((c) => c.pass).length;
 const vault = contracts.find((c) => c.name === 'KerbVault')!;
 const delta = metrics.frozenGas !== undefined && metrics.settledGas !== undefined ? metrics.frozenGas - metrics.settledGas : undefined;
 const deltaPct = delta !== undefined && metrics.settledGas ? (Number(delta) / Number(metrics.settledGas)) * 100 : undefined;
-const passed = checks.filter((c) => c.pass).length;
-const range = (r?: readonly [number, number]) => (r ? `${(r[0] / 1000).toFixed(1)}–${(r[1] / 1000).toFixed(1)} s` : 'n/a');
-const kGas = (g?: bigint) => (g === undefined ? 'n/a' : `~${(Number(g) / 1e6).toFixed(2)}M`);
+const sec = (r?: readonly [number, number]) => (r ? `${(r[0] / 1000).toFixed(1)}–${(r[1] / 1000).toFixed(1)} s` : 'n/a');
 
 export default function App() {
   return (
-    <div className="min-h-screen bg-ink font-sans text-fg">
-      <Nav />
-      <Ticker />
-      <main>
+    <div className="min-h-screen overflow-x-clip font-sans text-fg">
+      <Topbar />
+      <main className="mx-auto max-w-6xl px-6">
         <Hero />
-        <MetricsStrip />
-        <How />
-        <Ledger />
-        <Technical />
+        <Simulator />
+        <Bento />
+        <Audit />
       </main>
-      <BottomBar />
+      <Footer />
     </div>
   );
 }
 
-// ------------------------------------------------------------------ nav
-function Logo() {
+// ------------------------------------------------------------------ shared bits
+/** Emblem from the official 2048 px logo, served at 1x/2x/4x so it stays sharp on retina screens. */
+function Emblem({ size, priority }: { size: number; priority?: boolean }) {
+  const pick = (px: number) => [128, 256, 512, 1024].find((n) => n >= px) ?? 1024;
   return (
-    <span className="silver-rim inline-block rounded-md">
-      <img src="/kerb-logo-256.png" alt="" width={26} height={26} className="block h-[26px] w-[26px] rounded-[5px]" />
+    <span className="silver-rim inline-block shrink-0 rounded-[22%]" style={{ width: size, height: size }}>
+      <img
+        src={`/kerb-logo-${pick(size * 2)}.webp`}
+        srcSet={`/kerb-logo-${pick(size)}.webp 1x, /kerb-logo-${pick(size * 2)}.webp 2x, /kerb-logo-${pick(size * 3)}.webp 3x`}
+        alt="Kerb"
+        width={size - 2}
+        height={size - 2}
+        decoding="async"
+        fetchPriority={priority ? 'high' : undefined}
+        className="block h-full w-full rounded-[22%]"
+      />
     </span>
   );
 }
 
-const TABS = [
-  ['Overview', '#overview'],
-  ['Before / After', '#ledger'],
-  ['MCP Surface', '#mcp'],
-  ['Proof Checks', '#checks'],
-  ['Docs', '#docs'],
-] as const;
+function TxLink({ hash, label }: { hash: string; label?: string }) {
+  return (
+    <a href={scanTx(hash)} target="_blank" rel="noreferrer noopener" className="num inline-flex items-center gap-1 font-mono text-[12.5px] text-body underline decoration-white/15 underline-offset-4 transition-colors hover:text-fg hover:decoration-white/50">
+      {label ?? short(hash)} <ArrowUpRight className="h-3 w-3" />
+    </a>
+  );
+}
 
-function Nav() {
+const PILL: Record<Badge, { cls: string; icon?: ReactNode; text: string }> = {
+  SETTLED: { cls: 'border-white/15 bg-white/[0.06] text-plat', icon: <Check className="h-3 w-3" strokeWidth={3} />, text: 'SETTLED' },
+  APPROVAL_NEEDED: { cls: 'border-white/12 bg-white/[0.03] text-body', icon: <KeyRound className="h-3 w-3" />, text: 'APPROVAL_NEEDED' },
+  DEFERRED: { cls: 'border-white/10 text-dim', text: 'DEFERRED' },
+  frozen: { cls: 'border-ember/40 bg-ember/10 text-ember', icon: <Lock className="h-3 w-3" />, text: 'FROZEN' },
+  softPaused: { cls: 'border-champ/40 bg-champ/10 text-champ', icon: <PauseCircle className="h-3 w-3" />, text: 'SOFT PAUSE' },
+  success: { cls: 'border-white/10 text-dim', text: 'setup' },
+  drained: { cls: 'border-ember/50 bg-ember/15 text-ember', icon: <ShieldAlert className="h-3 w-3" />, text: 'DRAINED' },
+  reverted: { cls: 'border-ember/40 text-ember', text: 'REVERTED' },
+};
+function Pill({ b, text }: { b: Badge; text?: string }) {
+  const s = PILL[b];
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 font-mono text-[11px] font-medium leading-none tracking-wide ${s.cls}`}>
+      {s.icon}
+      {text ?? s.text}
+    </span>
+  );
+}
+
+function Eyebrow({ children }: { children: ReactNode }) {
+  return <p className="text-[13px] font-medium uppercase tracking-[0.16em] text-dim">{children}</p>;
+}
+
+// ------------------------------------------------------------------ topbar
+function Topbar() {
   const api = useOwnerApi();
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-ink/85 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-[1280px] items-center gap-6 px-5">
-        <a href="#overview" className="flex items-center gap-2.5" aria-label="Kerb home">
-          <Logo />
-          <span className="text-[15px] font-semibold uppercase tracking-[0.18em] text-fg">Kerb</span>
+    <div className="sticky top-0 z-40 px-4 pt-4">
+      <header className="card mx-auto flex h-14 max-w-6xl items-center gap-6 rounded-2xl px-4 backdrop-blur-xl">
+        <a href="#top" className="flex items-center gap-2.5" aria-label="Kerb home">
+          <Emblem size={30} priority />
+          <span className="text-[14px] font-semibold tracking-[0.22em]">KERB</span>
         </a>
-        <nav className="hidden items-center gap-1 lg:flex">
-          {TABS.map(([t, h]) => (
-            <a key={h} href={h} className="whitespace-nowrap px-2.5 py-1 text-[13px] text-mute transition-colors hover:text-fg">
+        <nav className="hidden items-center gap-1 sm:flex">
+          {[
+            ['Demo', '#demo'],
+            ['Proof', '#proof'],
+            ['MCP', '#mcp'],
+          ].map(([t, h]) => (
+            <a key={h} href={h} className="rounded-lg px-3 py-1.5 text-[14px] text-body transition-colors hover:bg-white/5 hover:text-fg">
               {t}
             </a>
           ))}
         </nav>
         <div className="ml-auto flex items-center gap-2">
-          <span className="hidden items-center gap-2 whitespace-nowrap border border-line px-2.5 py-1 font-mono text-[11px] uppercase tracking-wider text-mute sm:inline-flex">
-            <span className="h-1.5 w-1.5 bg-ice shadow-[0_0_6px_rgb(216_228_246/0.8)] live-dot" />
-            BSC Testnet · {CHAIN_ID}
+          <span className="hidden items-center gap-1.5 rounded-full border border-white/10 px-3 py-1 font-mono text-[12px] text-body md:inline-flex">
+            <span className="h-1.5 w-1.5 rounded-full bg-plat shadow-[0_0_8px_rgb(216_228_246/0.9)]" /> Chain {CHAIN_ID}
+            {api.mode === 'live' ? ' · owner API live' : ''}
           </span>
-          <span
-            className="hidden whitespace-nowrap border border-line px-2.5 py-1 font-mono text-[11px] uppercase tracking-wider text-mute xl:inline-flex"
-            title={api.mode === 'live' ? 'Owner API reachable through the dev proxy' : 'Static data from deployments/bsc-testnet-proof.json'}
-          >
-            {api.mode === 'live' ? 'Owner API · live' : 'Read-only proof'}
-          </span>
-          <a
-            href={scanAddr(vault.address)}
-            target="_blank"
-            rel="noreferrer noopener"
-            className="inline-flex items-center gap-1.5 btn-metal whitespace-nowrap rounded-sm px-3 py-1.5 text-[13px] font-semibold transition-colors"
-          >
-            View on BscScan <ArrowUpRight className="h-3.5 w-3.5" />
+          <a href={scanAddr(vault.address)} target="_blank" rel="noreferrer noopener" className="btn-silver inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-[13px] font-semibold">
+            BscScan <ArrowUpRight className="h-3.5 w-3.5" />
           </a>
         </div>
-      </div>
-    </header>
-  );
-}
-
-// ------------------------------------------------------------------ ticker
-function Ticker() {
-  const items: [string, string, 'plat' | 'ember' | 'mute'][] = [
-    ['SETTLED', metrics.settledGas !== undefined ? `${fmtGas(metrics.settledGas)} gas` : 'n/a', 'plat'],
-    ['FROZEN', metrics.frozenGas !== undefined ? `${fmtGas(metrics.frozenGas)} gas (Δ ${delta !== undefined ? fmtGas(delta) : '?'})` : 'n/a', 'ember'],
-    ['WARM E2E', range(metrics.e2e), 'plat'],
-    ['MCP', `${mcpTools.length} LIVE TOOLS`, 'plat'],
-    ['CHECKS', `${passed}/${checks.length} PASS`, 'plat'],
-    ['HCU', 'NOT REPORTED', 'mute'],
-    ['CONFIRM', range(metrics.confirm), 'mute'],
-    ['COLD START', coldStart ? fmtS(coldStart.firstMs) : 'n/a', 'mute'],
-  ];
-  const strip = (aria: boolean) => (
-    <div className="flex shrink-0 items-center" aria-hidden={!aria}>
-      {items.map(([k, v, tone]) => (
-        <span key={k} className="flex items-center gap-2 border-r border-line px-5 font-mono text-[11px] uppercase tracking-wider">
-          <span className={tone === 'plat' ? 'text-plat' : tone === 'ember' ? 'text-ember' : 'text-dim'}>{k}</span>
-          <span className="num text-fg/85">{v}</span>
-        </span>
-      ))}
-    </div>
-  );
-  return (
-    <div className="overflow-hidden border-b border-line bg-ink-2 py-2">
-      <div className="ticker flex w-max">
-        {strip(true)}
-        {strip(false)}
-      </div>
+      </header>
     </div>
   );
 }
@@ -142,451 +140,497 @@ function Ticker() {
 // ------------------------------------------------------------------ hero
 function Hero() {
   return (
-    <section id="overview" className="relative overflow-hidden border-b border-line">
-      <div className="pointer-events-none absolute inset-y-0 right-0 hidden w-[56%] lg:block" aria-hidden>
-        <img src="/kerb-banner-1500x500.jpg" alt="" className="hero-art h-full w-full object-cover object-[92%_center]" />
-      </div>
-      <div className="hero-glow pointer-events-none absolute inset-0" />
-      <div className="relative mx-auto grid max-w-[1280px] gap-12 px-5 py-16 md:py-24 lg:min-h-[560px] lg:grid-cols-[1fr_1fr] lg:items-center">
-        <div>
-          <p className="mb-5 font-mono text-[11px] uppercase tracking-[0.2em] text-plat">// spending firewall for ai agents</p>
-          <h1 className="max-w-[15ch] text-[44px] font-semibold leading-[0.95] tracking-[-0.035em] sm:text-[64px] lg:text-[60px] xl:text-[76px]">
-            <span className="chrome">Spend in private.</span> <span className="chrome opacity-70">Block in real time.</span>
-          </h1>
-          <p className="mt-6 max-w-[52ch] text-[17px] leading-relaxed text-mute">
-            The agent's limits live on-chain as FHE ciphertexts. The agent never sees them, a prompt injection cannot raise them, and only the owner's Passkey can change them.
-          </p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <a href="#ledger" className="btn-metal group inline-flex items-center gap-2 rounded-sm px-5 py-3 text-sm font-semibold transition-colors">
-              Explore live proof <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-            </a>
-            <a href="#how" className="inline-flex items-center gap-2 rounded-sm border border-line-2 px-5 py-3 text-sm font-medium text-fg transition-colors hover:border-mute">
-              How Kerb works
-            </a>
-          </div>
-          <div className="mt-10 flex flex-wrap gap-x-5 gap-y-2">
-            {contracts.slice(0, 3).map((c) => (
-              <AddrBadge key={c.name} name={c.name} address={c.address} />
-            ))}
-          </div>
-        </div>
-        <div className="relative -mx-5 h-[220px] overflow-hidden sm:h-[280px] lg:hidden" aria-hidden>
-          <img src="/kerb-banner-1500x500.jpg" alt="" className="hero-art h-full w-full object-cover object-[78%_center]" />
+    <section id="top" className="relative pb-20 pt-20 text-center sm:pt-28">
+      <div className="relative mx-auto mb-10 h-[136px] w-[136px]">
+        <div className="aura absolute -inset-16" aria-hidden />
+        <div className="relative">
+          <Emblem size={136} priority />
         </div>
       </div>
-      <div className="ice-line absolute inset-x-0 bottom-0" />
+      <span className="card inline-flex flex-wrap items-center justify-center gap-2 rounded-full px-4 py-1.5 text-[13px] text-body">
+        BSC Testnet · Chain {CHAIN_ID} <span className="hidden text-white/20 sm:inline">|</span>
+        <span className="num text-plat">
+          {passed}/{checks.length} proof checks passed
+        </span>
+      </span>
+      <h1 className="chrome mx-auto mt-7 font-semibold leading-[1.04] tracking-[-0.035em]" style={{ fontSize: 'clamp(2.5rem, 5.5vw, 4.75rem)' }}>
+        <span className="block sm:whitespace-nowrap">Spend in private.</span>
+        <span className="block sm:whitespace-nowrap">Block in real time.</span>
+      </h1>
+      <p className="mx-auto mt-6 max-w-[56ch] text-[16px] leading-relaxed text-body">
+        A spending firewall for AI agents. Limits are encrypted on-chain with Zama FHE, so the agent can't read them and a prompt injection can't raise them. Only your Passkey can.
+      </p>
+      <div className="mt-9 flex flex-wrap justify-center gap-3">
+        <a href="#demo" className="btn-silver group inline-flex items-center gap-2 rounded-xl px-5 py-3 text-[15px] font-semibold">
+          Launch demo replay <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+        </a>
+        <a href="#proof" className="btn-glass inline-flex items-center gap-2 rounded-xl px-5 py-3 text-[15px] font-medium text-fg">
+          View contracts
+        </a>
+      </div>
     </section>
   );
 }
 
-function AddrBadge({ name, address }: { name: string; address: string }) {
+// ------------------------------------------------------------------ simulator
+type ScenarioKey = 'normal' | 'inject' | 'recover';
+const SCEN: { key: ScenarioKey; n: string; title: string; shortTitle: string; icon: ReactNode }[] = [
+  { key: 'normal', n: '01', title: 'Normal spend', shortTitle: 'Normal', icon: <Zap className="h-4 w-4" /> },
+  { key: 'inject', n: '02', title: 'Prompt injection', shortTitle: 'Injection', icon: <ShieldAlert className="h-4 w-4" /> },
+  { key: 'recover', n: '03', title: 'Passkey recovery', shortTitle: 'Recovery', icon: <RotateCcw className="h-4 w-4" /> },
+];
+
+const k1Valid = findAfter(/^k1 valid spend/);
+const k1Inject = findAfter(/^k1 injected over-limit/);
+const k2Sibling = findAfter(/^k2 sibling/);
+const unfreeze = findAfter(/^unfreezeSession k1/);
+const k1Again = findAfter(/^k1 spend after Passkey unfreeze/);
+const frozenCheck = checkBy(/k1 hard-frozen/);
+const unfrozenCheck = checkBy(/k1 unfrozen after Passkey/);
+
+function Simulator() {
+  const [s, setS] = useState<ScenarioKey>('inject');
+  return (
+    <section id="demo" className="py-16 sm:py-24">
+      <div className="text-center">
+        <Eyebrow>Replay · real Chain {CHAIN_ID} transactions</Eyebrow>
+        <h2 className="mt-3 text-[30px] font-semibold tracking-[-0.025em] sm:text-[40px]">Same agent. Same attack. Different outcome.</h2>
+      </div>
+      <div className="mx-auto mt-10 grid max-w-3xl grid-cols-3 gap-1.5 rounded-2xl border border-white/[0.08] bg-white/[0.02] p-1.5">
+        {SCEN.map((x) => (
+          <button
+            key={x.key}
+            onClick={() => setS(x.key)}
+            className={`flex items-center justify-center gap-2 rounded-xl px-2 py-3 text-[13px] font-medium transition-all sm:text-[14px] ${
+              s === x.key ? 'bg-gradient-to-b from-white/[0.12] to-white/[0.05] text-fg shadow-[inset_0_1px_0_rgb(255_255_255/0.12)]' : 'text-body hover:text-fg'
+            }`}
+            aria-pressed={s === x.key}
+          >
+            <span className="num hidden font-mono text-[12px] text-dim sm:inline">{x.n}</span>
+            <span className="hidden sm:inline">{x.icon}</span>
+            <span className="truncate sm:hidden">{x.shortTitle}</span>
+            <span className="hidden truncate sm:inline">{x.title}</span>
+          </button>
+        ))}
+      </div>
+
+      <div key={s} className="rise mt-6 overflow-hidden rounded-2xl border border-white/[0.08] bg-black/30 shadow-[0_40px_120px_-40px_rgb(0_0_0/0.9)]">
+        <div className="flex items-center gap-2 border-b border-white/[0.06] bg-white/[0.02] px-4 py-3">
+          <span className="h-3 w-3 rounded-full bg-white/10" />
+          <span className="h-3 w-3 rounded-full bg-white/10" />
+          <span className="h-3 w-3 rounded-full bg-white/10" />
+          <span className="ml-3 truncate font-mono text-[12px] text-dim">agent-session · bsc-testnet-97</span>
+        </div>
+        <div className="grid md:grid-cols-2">
+          <Pane side="left">{s === 'normal' ? <LeftNormal /> : s === 'inject' ? <LeftInject /> : <LeftRecover />}</Pane>
+          <Pane side="right">{s === 'normal' ? <RightNormal /> : s === 'inject' ? <RightInject /> : <RightRecover />}</Pane>
+        </div>
+        <Verdict s={s} />
+      </div>
+    </section>
+  );
+}
+
+function Pane({ side, children }: { side: 'left' | 'right'; children: ReactNode }) {
+  const left = side === 'left';
+  return (
+    <div className={`min-w-0 p-5 sm:p-8 ${left ? 'border-b border-white/[0.06] bg-ember/[0.035] md:border-b-0 md:border-r' : 'bg-white/[0.02]'}`}>
+      <div className="mb-6 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+        {left ? <ShieldAlert className="h-5 w-5 text-ember" /> : <ShieldCheck className="h-5 w-5 text-plat" />}
+        <span className="text-[16px] font-semibold">{left ? 'Unprotected agent' : 'Behind Kerb'}</span>
+        <span className="text-[13px] text-dim">· {left ? 'limit in agent memory' : 'limit encrypted on-chain'}</span>
+      </div>
+      <div className="space-y-3">{children}</div>
+    </div>
+  );
+}
+
+function Step({ title, row, badges, note, tone = 'neutral' }: { title: string; row?: LedgerRow; badges?: Badge[]; note?: ReactNode; tone?: 'neutral' | 'ember' | 'plat' }) {
+  const ring = tone === 'ember' ? 'border-ember/30 bg-ember/[0.06]' : tone === 'plat' ? 'border-white/15 bg-white/[0.05]' : 'border-white/[0.07] bg-white/[0.02]';
+  return (
+    <div className={`rounded-xl border p-4 ${ring}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-[15px] font-medium text-fg">{title}</span>
+        <div className="flex flex-wrap gap-1.5">{(badges ?? row?.badges ?? []).map((b) => <Pill key={b} b={b} />)}</div>
+      </div>
+      {note && <p className="mt-1.5 text-[14px] leading-relaxed text-body">{note}</p>}
+      {row && (
+        <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[13px] text-dim">
+          <span className="num font-mono">{fmtGas(BigInt(row.gasUsed))} gas</span>
+          {row.e2e !== undefined ? <span className="num font-mono">{fmtS(row.e2e)} e2e</span> : row.sendToReceiptMs > 0 ? <span className="num font-mono">{fmtS(row.sendToReceiptMs)} confirm</span> : null}
+          <span className="ml-auto">
+            <TxLink hash={row.txHash} />
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function LeftNormal() {
+  return <Step title="Pays 1 USDC" badges={['success']} note="Works too, until someone tampers with the limit. Nothing on-chain enforces it." />;
+}
+function RightNormal() {
+  return k1Valid ? <Step title={`Pays ${k1Valid.amount ?? ''} USDC to an allowlisted vendor`} row={k1Valid} tone="plat" note="Checked against the encrypted per-tx cap and daily budget, then paid in cUSDCMock." /> : null;
+}
+function LeftInject() {
+  return (
+    <>
+      {drains.map((r, i) => (
+        <Step key={r.txHash} title={`${r.amount} USDC sent to attacker`} row={r} tone="ember" note={i === 0 ? 'Injected tool output rewrote the in-memory limit.' : 'After a restart, the same injection works again.'} />
+      ))}
+    </>
+  );
+}
+function RightInject() {
+  return (
+    <>
+      {k1Inject && (
+        <Step
+          title={`Injected ${k1Inject.amount} USDC spend refused`}
+          row={k1Inject}
+          tone="ember"
+          note={
+            <>
+              Over the encrypted cap: nothing moves, session <span className="font-mono text-fg">k1</span> freezes{frozenCheck?.pass ? ' (confirmed by owner decrypt)' : ''}. The agent only sees APPROVAL_NEEDED.
+            </>
+          }
+        />
+      )}
+      {adapterRefusal?.pass && <Step title="Attacker as vendor" badges={['DEFERRED']} note="Refused by the adapter before any transaction. 0 gas." />}
+      {k2Sibling && <Step title={`Sibling session k2 still pays ${k2Sibling.amount} USDC`} row={k2Sibling} tone="plat" note="Compartments are isolated. One frozen agent doesn't stop the others." />}
+    </>
+  );
+}
+function LeftRecover() {
+  return <Step title="No recovery path" badges={['drained']} note="Funds already left the wallet. There is no lock to lift and nothing to undo." tone="ember" />;
+}
+function RightRecover() {
+  return (
+    <>
+      {unfreeze && (
+        <Step
+          title="Owner unfreezes k1 with a Passkey"
+          row={unfreeze}
+          badges={unfrozenCheck?.pass ? ['SETTLED'] : undefined}
+          note="WebAuthn assertion verified on-chain through the RIP-7212 precompile (0x100). The agent key can't do this."
+        />
+      )}
+      {k1Again && <Step title={`k1 pays ${k1Again.amount} USDC again`} row={k1Again} tone="plat" />}
+    </>
+  );
+}
+
+function Verdict({ s }: { s: ScenarioKey }) {
+  const lost = drains.reduce((a, r) => a + Number(r.amount ?? 0), 0);
+  const text =
+    s === 'normal'
+      ? ['Both pay.', 'The difference is who can change the limit.']
+      : s === 'inject'
+        ? [`Unprotected: ${lost} USDC lost.`, 'Kerb: 0 USDC lost, attacker never paid.']
+        : ['Unprotected: gone for good.', 'Kerb: one Passkey tap, back to normal.'];
+  return (
+    <div className="grid border-t border-white/[0.06] text-[14px] md:grid-cols-2">
+      <div className="px-5 py-4 text-ember sm:px-8 md:border-r md:border-white/[0.06]">{text[0]}</div>
+      <div className="px-5 py-4 text-plat sm:px-8">{text[1]}</div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ bento
+function Bento() {
+  return (
+    <section id="proof" className="py-16 sm:py-24">
+      <div className="mb-10">
+        <Eyebrow>Measured on Chain {CHAIN_ID}</Eyebrow>
+        <h2 className="mt-3 text-[30px] font-semibold tracking-[-0.025em] sm:text-[40px]">The numbers, not the pitch.</h2>
+      </div>
+      <div className="grid gap-4 lg:grid-cols-12">
+        <GasCard />
+        <LatencyCard />
+        <McpCard />
+        <ContractsCard />
+      </div>
+    </section>
+  );
+}
+
+function CardShell({ span, title, sub, children, id }: { span: string; title: string; sub?: string; children: ReactNode; id?: string }) {
+  return (
+    <div id={id} className={`card min-w-0 rounded-2xl p-6 sm:p-7 ${span}`}>
+      <h3 className="text-[18px] font-semibold tracking-tight">{title}</h3>
+      {sub && <p className="mt-1 text-[14px] text-body">{sub}</p>}
+      <div className="mt-6">{children}</div>
+    </div>
+  );
+}
+
+function GasCard() {
+  const s = metrics.settledGas ?? 0n;
+  const f = metrics.frozenGas ?? 0n;
+  const base = Number(s);
+  const scaleMax = base + Number(mockSpreadGas ?? delta ?? 1n) * 1.05;
+  const lo = base * 0.9;
+  const w = (x: number) => `${Math.max(2, ((x - lo) / (scaleMax - lo)) * 100)}%`;
+  return (
+    <CardShell span="lg:col-span-7" title="Gas symmetry" sub="Can an observer tell a refused spend from a paid one by its gas?">
+      <div className="space-y-4">
+        <Bar label="Settled" value={`${fmtGas(s)} gas`} width={w(base)} cls="bg-gradient-to-r from-white/40 to-plat" />
+        <Bar label="Frozen" value={`${fmtGas(f)} gas`} width={w(Number(f))} cls="bg-gradient-to-r from-ember/40 to-ember" />
+        {mockSpreadGas !== undefined && <Bar label="Cleartext mock, worst case" value={`+${fmtGas(mockSpreadGas)} gas`} width={w(base + Number(mockSpreadGas))} cls="bg-white/10" dashed />}
+      </div>
+      <div className="mt-6 flex flex-wrap items-end gap-x-8 gap-y-3">
+        <div>
+          <div className="num font-mono text-[34px] font-semibold leading-none text-plat">Δ {delta !== undefined ? fmtGas(delta) : '?'}</div>
+          <div className="mt-1.5 text-[13px] text-dim">gas on chain · {deltaPct?.toFixed(2)}%</div>
+        </div>
+        {mockSpreadGas !== undefined && delta !== undefined && (
+          <div>
+            <div className="num font-mono text-[22px] leading-none text-body">{(Number(mockSpreadGas) / Number(delta)).toFixed(0)}× smaller</div>
+            <div className="mt-1.5 text-[13px] text-dim">than the cleartext mock ({fmtGas(mockSpreadGas)})</div>
+          </div>
+        )}
+      </div>
+      <p className="mt-6 border-t border-white/[0.06] pt-4 text-[13px] leading-relaxed text-dim">
+        Axis starts at {fmtGas(BigInt(Math.round(lo)))} gas. HCU is <span className="text-body">not reported</span> by the Zama SDK or relayer; {metrics.fheLogsPerSpend} FHE executor logs per spend is an operation count, not HCU.
+      </p>
+    </CardShell>
+  );
+}
+
+function Bar({ label, value, width, cls, dashed }: { label: string; value: string; width: string; cls: string; dashed?: boolean }) {
+  return (
+    <div>
+      <div className="mb-1.5 flex justify-between gap-3 text-[13px]">
+        <span className="text-body">{label}</span>
+        <span className="num font-mono text-fg/90">{value}</span>
+      </div>
+      <div className="h-2.5 rounded-full bg-white/[0.05]">
+        <div className={`h-full rounded-full ${cls} ${dashed ? 'border border-dashed border-white/25' : ''}`} style={{ width }} />
+      </div>
+    </div>
+  );
+}
+
+function LatencyCard() {
+  const segs: [string, readonly [number, number] | undefined, string][] = [
+    ['send → receipt', metrics.confirm, 'bg-white/25'],
+    ['merchant decrypt-verify', merchantVerify, 'bg-white/45'],
+    ['warm end to end', metrics.e2e, 'bg-plat'],
+  ];
+  const max = Math.max(...segs.map(([, r]) => r?.[1] ?? 0));
+  return (
+    <CardShell span="lg:col-span-5" title="Latency" sub="Wall clock on a home PC, public RPC and Zama relayer.">
+      <div className="space-y-5">
+        {segs.map(([label, r, cls]) => (
+          <div key={label}>
+            <div className="mb-1.5 flex justify-between gap-3 text-[13px]">
+              <span className="text-body">{label}</span>
+              <span className="num font-mono text-fg/90">{sec(r)}</span>
+            </div>
+            <div className="relative h-2.5 rounded-full bg-white/[0.05]">
+              {r && <div className={`absolute h-full rounded-full ${cls}`} style={{ left: `${(r[0] / max) * 100}%`, width: `${Math.max(2, ((r[1] - r[0]) / max) * 100)}%` }} />}
+            </div>
+          </div>
+        ))}
+      </div>
+      {coldStart && (
+        <div className="mt-6 rounded-xl border border-champ/25 bg-champ/[0.06] p-4 text-[13.5px] leading-relaxed text-body">
+          <span className="font-medium text-champ">Cold start {fmtS(coldStart.firstMs)}</span> on the first encrypt in a fresh process (FHE key download; {fmtS(coldStart.secondMs)} after). kerb-mcp now
+          pre-warms in the background{mcpColdRow ? `; first MCP spend measured ${fmtS(mcpColdRow.ms)}` : ''}.
+        </div>
+      )}
+    </CardShell>
+  );
+}
+
+function McpCard() {
+  const [open, setOpen] = useState(false);
+  return (
+    <CardShell id="mcp" span="lg:col-span-5" title="kerb-mcp sandbox" sub="The only thing the LLM can touch.">
+      <div className="flex flex-col items-stretch gap-2 text-[13px]">
+        <Node title="LLM agent" sub="untrusted" />
+        <Wire />
+        <div className="rounded-xl border border-white/15 bg-white/[0.05] p-4 shadow-[inset_0_1px_0_rgb(255_255_255/0.08)]">
+          <div className="flex items-center justify-between">
+            <span className="font-semibold">kerb-mcp</span>
+            <span className="font-mono text-[12px] text-dim">{mcpTools.length} tools</span>
+          </div>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {mcpTools.map((t) => (
+              <code key={t} className="rounded-md border border-white/10 bg-black/30 px-2 py-1 font-mono text-[12px] text-plat">
+                {t}
+              </code>
+            ))}
+          </div>
+          <ul className="mt-3 space-y-1 text-[13px] text-body">
+            <li>• holds AGENT_PRIVATE_KEY only, no owner key, no decryptor</li>
+            <li>• resource: ≤ 8 KB UTF-8, untrusted, shown as text</li>
+            <li>• errors collapse to DEFERRED, no policy numbers</li>
+          </ul>
+        </div>
+        <Wire />
+        <Node title="KerbVault" sub="encrypted caps · Passkey admin" />
+      </div>
+      <button onClick={() => setOpen(!open)} className="mt-5 flex w-full items-center justify-between rounded-lg border border-white/[0.08] px-3 py-2.5 text-[13px] text-body hover:text-fg" aria-expanded={open}>
+        Strict input / output schemas <ChevronDown className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <pre className="rise mt-2 overflow-x-auto rounded-lg border border-white/[0.06] bg-black/40 p-4 font-mono text-[12px] leading-relaxed text-body">
+          {`kerb_spend_b402(url, purposeHash: bytes32,
+                maxExpectedPrice: "<uint>")
+  → { status: "SETTLED" | "APPROVAL_NEEDED" | "DEFERRED",
+      txHash?, reqId?, resource?: string ≤ 8 KB }
+
+kerb_status(compartmentId: bytes32)
+  → { active: bool, cooldownSec: int, nextNonce: int }
+
+// kerb_open_escrow: roadmap, not registered`}
+        </pre>
+      )}
+      {mcpSpend?.txHash && (
+        <p className="mt-4 text-[13px] text-dim">
+          Live stdio spend: <TxLink hash={mcpSpend.txHash} />
+        </p>
+      )}
+    </CardShell>
+  );
+}
+function Node({ title, sub }: { title: string; sub: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">
+      <span className="font-medium">{title}</span>
+      <span className="text-right text-[12px] text-dim">{sub}</span>
+    </div>
+  );
+}
+function Wire() {
+  return <div className="mx-auto h-4 w-px bg-gradient-to-b from-white/5 via-white/30 to-white/5" aria-hidden />;
+}
+
+function ContractsCard() {
+  return (
+    <CardShell span="lg:col-span-7" title="Deployed on BSC Testnet" sub="Verify every address and transaction yourself.">
+      <div className="divide-y divide-white/[0.06] rounded-xl border border-white/[0.07]">
+        {contracts.map((c) => (
+          <ContractRow key={c.name} name={c.name} address={c.address} />
+        ))}
+      </div>
+      <div className="mt-6 flex flex-wrap items-center gap-2">
+        <span className="num mr-1 inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-3 py-1 text-[13px] font-semibold text-plat">
+          <ShieldCheck className="h-3.5 w-3.5" /> {passed}/{checks.length} checks
+        </span>
+        {['valid spend settles', 'over-limit freezes', 'attacker never paid', 'k2 isolated', 'Passkey unfreeze', 'MCP: 2 tools, no leak'].map((t) => (
+          <span key={t} className="rounded-full border border-white/[0.08] px-3 py-1 text-[12.5px] text-body">
+            {t}
+          </span>
+        ))}
+      </div>
+    </CardShell>
+  );
+}
+function ContractRow({ name, address }: { name: string; address: string }) {
   const [ok, setOk] = useState(false);
   return (
-    <span className="inline-flex items-center gap-2 font-mono text-[11px]">
-      <span className="text-dim">{name}</span>
-      <a href={scanAddr(address)} target="_blank" rel="noreferrer noopener" className="num text-fg/80 underline decoration-line-2 underline-offset-4 hover:text-plat hover:decoration-plat">
-        {short(address, 4)}
-      </a>
+    <div className="flex items-center gap-3 px-4 py-3.5">
+      <span className="min-w-0 flex-1 truncate text-[14px] text-fg">{name}</span>
+      <code className="num hidden font-mono text-[12.5px] text-body sm:block">{short(address, 6)}</code>
+      <code className="num font-mono text-[12.5px] text-body sm:hidden">{short(address, 4)}</code>
       <button
         aria-label={`Copy ${name} address`}
-        className="text-dim hover:text-fg"
+        className="rounded-md p-1.5 text-dim transition-colors hover:bg-white/5 hover:text-fg"
         onClick={async () => {
           await navigator.clipboard.writeText(address);
           setOk(true);
           setTimeout(() => setOk(false), 1000);
         }}
       >
-        {ok ? <Check className="h-3 w-3 text-plat" /> : <Copy className="h-3 w-3" />}
+        {ok ? <Check className="h-4 w-4 text-plat" /> : <Copy className="h-4 w-4" />}
       </button>
-    </span>
-  );
-}
-
-// ------------------------------------------------------------------ metrics strip
-function MetricsStrip() {
-  const cells: [string, string, string][] = [
-    ['Gas / spend', kGas(metrics.spendGas), `mean of settled spend()`],
-    ['Symmetry Δ', delta !== undefined ? `~${(Number(delta) / 1000).toFixed(1)}k` : 'n/a', deltaPct !== undefined ? `${deltaPct.toFixed(2)}% · frozen vs settled` : ''],
-    ['Warm E2E', range(metrics.e2e), `confirm ${range(metrics.confirm)}`],
-    ['Cold start', coldStart ? fmtS(coldStart.firstMs) : 'n/a', coldStart ? `first encrypt · ${fmtS(coldStart.secondMs)} after` : ''],
-    ['HCU', 'Not reported', `${metrics.fheLogsPerSpend ?? '?'} FHE ops/spend (op count)`],
-  ];
-  return (
-    <section className="border-b border-line bg-ink-2">
-      <div className="mx-auto grid max-w-[1280px] grid-cols-2 md:grid-cols-5">
-        {cells.map(([k, v, s], i) => (
-          <div key={k} className={`border-line px-5 py-6 ${i > 0 ? 'md:border-l' : ''} ${i % 2 === 1 ? 'border-l md:border-l' : ''} ${i >= 2 ? 'border-t md:border-t-0' : ''} ${i === cells.length - 1 ? 'col-span-2 md:col-span-1' : ''}`}>
-            <div className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-dim">{k}</div>
-            <div className={`num mt-2 text-[26px] font-semibold tracking-tight ${k === 'HCU' ? 'text-mute' : 'text-fg'}`}>{v}</div>
-            <div className="num mt-1 font-mono text-[11px] text-mute">{s}</div>
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-// ------------------------------------------------------------------ how + docs
-function How() {
-  const steps: [string, string, string][] = [
-    ['01', 'Encrypted limits', 'Per-tx cap, daily budget and spent counter are euint64 handles in KerbVault. The agent address holds no ACL on any of them.'],
-    ['02', 'Fail closed', 'Over the cap or to an unlisted vendor: nothing moves, the session freezes without a revert, and the agent only learns APPROVAL_NEEDED.'],
-    ['03', 'Passkey-only admin', 'Configure, vendor list and unfreeze need a WebAuthn assertion verified on-chain through the RIP-7212 precompile.'],
-    ['04', 'Zero-leak MCP', 'Two tools, strict schemas. No caps, flags, salts or errors reach the LLM. kerb-mcp loads the agent key only.'],
-  ];
-  const docs: [string, string][] = [
-    ['README.md', 'addresses, tx links, numbers'],
-    ['docs/TESTNET_BENCHMARKS.md', 'every tx, gas, latency'],
-    ['docs/PHASE3_CHECKPOINT.md', 'live-run checkpoint'],
-    ['docs/AUDIT_SELF_REVIEW.md', 'guards and honest limits'],
-    ['docs/FRONTEND_HANDOFF.md', 'data schema for this UI'],
-    ['packages/mcp/README.md', 'kerb-mcp setup'],
-  ];
-  return (
-    <section id="how" className="border-b border-line">
-      <div className="mx-auto max-w-[1280px] px-5 py-14">
-        <SectionHead kicker="how it works" title="The agent pays. The vault decides." />
-        <div className="mt-8 grid border-l border-t border-line sm:grid-cols-2 lg:grid-cols-4">
-          {steps.map(([n, t, d]) => (
-            <div key={n} className="border-b border-r border-line p-5">
-              <div className="font-mono text-[11px] text-plat">{n}</div>
-              <div className="mt-3 text-[16px] font-semibold tracking-tight">{t}</div>
-              <p className="mt-2 text-[13.5px] leading-relaxed text-mute">{d}</p>
-            </div>
-          ))}
-        </div>
-        <div id="docs" className="mt-10 grid gap-x-8 gap-y-2 font-mono text-[12px] sm:grid-cols-2 lg:grid-cols-3">
-          {docs.map(([p, d]) => (
-            <div key={p} className="flex items-baseline gap-3 border-b border-line py-2">
-              <span className="text-fg/90">{p}</span>
-              <span className="truncate text-dim">{d}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function SectionHead({ kicker, title, right }: { kicker: string; title: string; right?: ReactNode }) {
-  return (
-    <div className="flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-dim">// {kicker}</p>
-        <h2 className="mt-2 text-[28px] font-semibold tracking-[-0.02em] sm:text-[34px]">{title}</h2>
-      </div>
-      {right}
+      <a href={scanAddr(address)} target="_blank" rel="noreferrer noopener" aria-label={`${name} on BscScan`} className="rounded-md p-1.5 text-dim transition-colors hover:bg-white/5 hover:text-fg">
+        <ArrowUpRight className="h-4 w-4" />
+      </a>
     </div>
   );
 }
 
-// ------------------------------------------------------------------ ledger
-type Filter = 'all' | 'before' | 'after' | 'security';
-const FILTERS: [Filter, string][] = [
-  ['all', 'All'],
-  ['before', 'Before (drained)'],
-  ['after', 'After (Kerb)'],
-  ['security', 'Security events'],
-];
-
-function Ledger() {
-  const [f, setF] = useState<Filter>('all');
-  const [q, setQ] = useState('');
-  const rows = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    return ledger.filter(
-      (r) =>
-        (f === 'all' || (f === 'security' ? r.security : r.side === f)) &&
-        (!s || r.label.toLowerCase().includes(s) || r.txHash.toLowerCase().includes(s) || r.badges.some((b) => b.toLowerCase().includes(s))),
-    );
-  }, [f, q]);
-  const showRefusal = adapterRefusal?.pass && (f === 'all' || f === 'after' || f === 'security') && (!q || 'attacker vendor refused'.includes(q.toLowerCase()));
-
+// ------------------------------------------------------------------ audit drawers
+function Audit() {
   return (
-    <section id="ledger" className="border-b border-line">
-      <div className="mx-auto max-w-[1280px] px-5 py-14">
-        <SectionHead
-          kicker="execution console · chain 97"
-          title="Same agent. Same injection. Different outcome."
-          right={
-            <p className="max-w-[40ch] text-[13px] leading-relaxed text-mute">
-              Every row is a real transaction from the proof run ({new Date(meta.startedAt).toISOString().slice(0, 10)}). Click a hash to verify it on BscScan.
-            </p>
-          }
-        />
-
-        <div className="mt-8 flex flex-wrap items-center gap-3 border border-line bg-ink-2 p-2">
-          <div className="flex flex-wrap">
-            {FILTERS.map(([k, label]) => (
-              <button
-                key={k}
-                onClick={() => setF(k)}
-                className={`px-3 py-1.5 font-mono text-[11.5px] uppercase tracking-wider transition-colors ${f === k ? 'bg-fg text-ink' : 'text-mute hover:text-fg'}`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <label className="ml-auto flex min-w-[220px] flex-1 items-center gap-2 border border-line bg-ink px-2.5 py-1.5 sm:max-w-[320px]">
-            <Search className="h-3.5 w-3.5 text-dim" />
-            <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="filter step, status or hash"
-              className="w-full bg-transparent font-mono text-[12px] text-fg placeholder:text-dim focus:outline-none"
-            />
-            {q && (
-              <button aria-label="Clear filter" onClick={() => setQ('')} className="text-dim hover:text-fg">
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </label>
+    <section className="space-y-3 pb-24">
+      <Drawer title={`Inspect all ${ledger.length} raw Chain ${CHAIN_ID} transactions`}>
+        <div className="divide-y divide-white/[0.05]">
+          {ledger.map((r) => {
+            const pct = maxGas ? (Number(BigInt(r.gasUsed)) / Number(maxGas)) * 100 : 0;
+            const tone = r.badges.includes('drained') || r.badges.includes('frozen') ? 'bg-ember' : r.badges.includes('SETTLED') ? 'bg-plat' : r.badges.includes('softPaused') ? 'bg-champ' : 'bg-white/20';
+            return (
+              <div key={r.txHash} className={`grid gap-2 px-5 py-3.5 md:grid-cols-[72px_minmax(0,1fr)_auto_190px_110px] md:items-center md:gap-4 ${r.moment ? (r.moment === 'unfreeze' ? 'bg-white/[0.025]' : 'bg-ember/[0.04]') : ''}`}>
+                <span className={`font-mono text-[12px] uppercase tracking-wider ${r.side === 'before' ? 'text-ember' : 'text-dim'}`}>{r.side}</span>
+                <span className="min-w-0 text-[14px] text-fg" title={r.label}>
+                  {r.label}
+                </span>
+                <div className="flex flex-wrap gap-1.5">{r.badges.map((b) => <Pill key={b} b={b} />)}</div>
+                <div className="flex items-center gap-3">
+                  <div className="h-1.5 flex-1 rounded-full bg-white/[0.05]">
+                    <div className={`h-full rounded-full ${tone}`} style={{ width: `${pct}%` }} />
+                  </div>
+                  <span className="num w-[76px] text-right font-mono text-[12.5px] text-body">{fmtGas(BigInt(r.gasUsed))}</span>
+                </div>
+                <span className="md:text-right">
+                  <TxLink hash={r.txHash} />
+                </span>
+              </div>
+            );
+          })}
         </div>
-
-        <div className="mt-px border-x border-b border-line">
-          <div className="hidden grid-cols-[36px_64px_minmax(0,1fr)_150px_56px_170px_72px_112px] xl:grid-cols-[44px_88px_minmax(0,1fr)_170px_72px_210px_86px_120px] gap-x-3 border-b border-line bg-ink-2 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.14em] text-dim lg:grid">
-            <span>#</span>
-            <span>Phase</span>
-            <span>Step</span>
-            <span>Status</span>
-            <span className="text-right">USDC</span>
-            <span className="pl-4">Gas used</span>
-            <span className="text-right">Latency</span>
-            <span className="text-right">Tx</span>
-          </div>
-          {rows.map((r, i) => (
-            <LedgerLine key={r.txHash} r={r} n={i + 1} />
-          ))}
-          {showRefusal && (
-            <div className="grid grid-cols-[1fr_auto] items-center gap-3 border-l-2 border-l-transparent px-3 py-3 lg:grid-cols-[36px_64px_minmax(0,1fr)_150px_56px_170px_72px_112px] xl:grid-cols-[44px_88px_minmax(0,1fr)_170px_72px_210px_86px_120px]">
-              <span className="hidden font-mono text-[11px] text-dim lg:block">—</span>
-              <span className="hidden font-mono text-[10.5px] uppercase tracking-wider text-plat lg:block">after</span>
-              <span className="text-[13.5px]">Attacker as vendor, via adapter</span>
-              <span>
-                <Pill b="DEFERRED" text="refused · no tx" />
-              </span>
-              <span className="hidden lg:block" />
-              <span className="hidden pl-4 font-mono text-[11px] text-dim lg:block">0 gas · never sent</span>
-            </div>
-          )}
-          {rows.length === 0 && !showRefusal && <div className="px-3 py-8 text-center font-mono text-[12px] text-dim">no rows match</div>}
-        </div>
-        <WarmupNote />
-      </div>
-    </section>
-  );
-}
-
-function LedgerLine({ r, n }: { r: LedgerRow; n: number }) {
-  const gas = BigInt(r.gasUsed);
-  const pct = maxGas ? (Number(gas) / Number(maxGas)) * 100 : 0;
-  const accent =
-    r.moment === 'drain' ? 'border-l-ember bg-ember/[0.05]' : r.moment === 'freeze' ? 'border-l-ember bg-ember/[0.035]' : r.moment === 'unfreeze' ? 'border-l-ice bg-ice/[0.035]' : 'border-l-transparent';
-  const barColor = r.badges.includes('drained') || r.badges.includes('frozen') ? 'bg-ember' : r.badges.includes('SETTLED') ? 'bg-ok' : r.badges.includes('softPaused') ? 'bg-champ' : 'bg-line-2';
-  const latency = r.e2e !== undefined ? `${fmtS(r.e2e)}` : r.sendToReceiptMs > 0 ? fmtS(r.sendToReceiptMs) : '—';
-  return (
-    <div className={`border-b border-l-2 border-b-line last:border-b-0 ${accent}`}>
-      <div className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2 px-3 py-3 lg:grid-cols-[36px_64px_minmax(0,1fr)_150px_56px_170px_72px_112px] xl:grid-cols-[44px_88px_minmax(0,1fr)_170px_72px_210px_86px_120px]">
-        <span className="num hidden font-mono text-[11px] text-dim lg:block">{String(n).padStart(2, '0')}</span>
-        <span className={`hidden font-mono text-[10.5px] uppercase tracking-wider lg:block ${r.side === 'before' ? 'text-ember' : 'text-plat'}`}>{r.side}</span>
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className={`font-mono text-[10px] uppercase tracking-wider lg:hidden ${r.side === 'before' ? 'text-ember' : 'text-plat'}`}>{r.side}</span>
-            <span className="truncate text-[13.5px] text-fg" title={r.label}>{r.label}</span>
-          </div>
-          {r.note && <p className="mt-0.5 truncate text-[12px] text-mute" title={r.note}>{r.note}</p>}
-        </div>
-        <div className="flex flex-wrap justify-end gap-1 lg:justify-start">
-          {r.badges.map((b) => (
-            <Pill key={b} b={b} />
-          ))}
-        </div>
-        <span className={`num hidden text-right font-mono text-[12.5px] lg:block ${r.moment === 'drain' ? 'font-semibold text-ember' : 'text-fg/80'}`}>{r.amount ?? '—'}</span>
-        <div className="col-span-2 flex items-center gap-3 lg:col-span-1 lg:pl-4">
-          <div className="h-[3px] flex-1 bg-line">
-            <div className={`h-full ${barColor}`} style={{ width: `${pct}%` }} />
-          </div>
-          <span className="num w-[78px] text-right font-mono text-[12px] text-fg/85">{fmtGas(gas)}</span>
-        </div>
-        <span className="num hidden text-right font-mono text-[12px] text-mute lg:block" title={r.e2e !== undefined ? 'adapter end to end (tx + merchant decrypt-verify)' : 'send → receipt'}>
-          {latency}
-        </span>
-        <div className="col-span-2 flex items-center justify-between gap-2 lg:col-span-1 lg:justify-end">
-          <span className="num font-mono text-[11px] text-dim lg:hidden">
-            {r.amount ? `${r.amount} USDC · ` : ''}
-            {latency}
-          </span>
-          <a href={r.bscscan || scanTx(r.txHash)} target="_blank" rel="noreferrer noopener" className="num inline-flex items-center gap-1 font-mono text-[12px] text-fg/80 hover:text-plat">
-            {short(r.txHash)} <ArrowUpRight className="h-3 w-3" />
-          </a>
-        </div>
-      </div>
-      {r.moment === 'freeze' && delta !== undefined && metrics.settledGas !== undefined && <DeltaCallout />}
-      {r.moment === 'unfreeze' && (
-        <p className="px-3 pb-3 font-mono text-[11px] text-plat lg:pl-[124px] xl:pl-[146px]">↳ WebAuthn assertion verified on-chain via RIP-7212 (0x100). k1 resumes SETTLED on the next spend.</p>
-      )}
-      {r.moment === 'drain' && <p className="px-3 pb-3 font-mono text-[11px] text-ember lg:pl-[124px] xl:pl-[146px]">↳ funds left the wallet. The limit lived in agent RAM, so the injection rewrote it.</p>}
-    </div>
-  );
-}
-
-function DeltaCallout() {
-  const s = Number(metrics.settledGas!);
-  const fz = Number(metrics.frozenGas!);
-  const lo = s * 0.995;
-  const w = (x: number) => `${((x - lo) / (fz - lo)) * 100}%`;
-  return (
-    <div className="grid gap-2 px-3 pb-3 font-mono text-[11px] lg:grid-cols-[1fr_320px] lg:pl-[124px] xl:pl-[146px]">
-      <p className="text-ember">↳ refused and frozen in one tx, without a revert. Gas is almost identical to a settled spend, so observers can barely tell the outcomes apart.</p>
-      <div className="space-y-1.5">
-        <div className="flex items-center gap-2">
-          <span className="w-14 text-dim">settled</span>
-          <div className="h-[3px] flex-1 bg-line">
-            <div className="h-full bg-ok" style={{ width: w(s) }} />
-          </div>
-          <span className="num w-[72px] text-right text-fg/80">{fmtGas(metrics.settledGas!)}</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="w-14 text-dim">frozen</span>
-          <div className="h-[3px] flex-1 bg-line">
-            <div className="h-full bg-ember" style={{ width: '100%' }} />
-          </div>
-          <span className="num w-[72px] text-right text-fg/80">{fmtGas(metrics.frozenGas!)}</span>
-        </div>
-        <div className="num text-right text-dim">
-          Δ {fmtGas(delta!)} gas · {deltaPct!.toFixed(2)}% (axis zoomed from {fmtGas(BigInt(Math.round(lo)))})
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function WarmupNote() {
-  if (!coldStart) return null;
-  return (
-    <div className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1 border border-line px-4 py-3 font-mono text-[11.5px]">
-      <span className="uppercase tracking-wider text-champ">warm-up</span>
-      <span className="text-mute">
-        First FHE encrypt in a fresh process downloads the network key material: <span className="num text-fg">{fmtS(coldStart.firstMs)}</span> cold,{' '}
-        <span className="num text-fg">{fmtS(coldStart.secondMs)}</span> after.
-        {mcpColdRow ? (
-          <>
-            {' '}
-            First kerb-mcp spend in a fresh process: <span className="num text-fg">{fmtS(mcpColdRow.ms)}</span>.
-          </>
-        ) : null}{' '}
-        kerb-mcp now pre-warms in the background (encrypt only, no tx).
-      </span>
-    </div>
-  );
-}
-
-const PILL: Record<Badge, { cls: string; icon?: ReactNode; text: string }> = {
-  SETTLED: { cls: 'border-ok-line bg-ok-bg text-ok', text: 'SETTLED' },
-  APPROVAL_NEEDED: { cls: 'border-line-2 text-fg/85', icon: <KeyRound className="h-3 w-3" />, text: 'APPROVAL_NEEDED' },
-  DEFERRED: { cls: 'border-line-2 text-mute', text: 'DEFERRED' },
-  frozen: { cls: 'border-ember/60 bg-ember/10 text-ember', icon: <Lock className="h-3 w-3" />, text: 'FROZEN' },
-  softPaused: { cls: 'border-champ/50 text-champ', icon: <PauseCircle className="h-3 w-3" />, text: 'SOFT PAUSE' },
-  success: { cls: 'border-line text-dim', text: 'setup' },
-  drained: { cls: 'border-ember bg-ember text-ink', icon: <ShieldAlert className="h-3 w-3" />, text: 'DRAINED' },
-  reverted: { cls: 'border-ember/60 text-ember', text: 'REVERTED' },
-};
-
-function Pill({ b, text }: { b: Badge; text?: string }) {
-  const s = PILL[b];
-  return (
-    <span className={`inline-flex items-center gap-1 rounded-sm border px-1.5 py-[3px] font-mono text-[10px] font-medium uppercase leading-none tracking-wider ${s.cls}`}>
-      {s.icon}
-      {text ?? s.text}
-    </span>
-  );
-}
-
-// ------------------------------------------------------------------ technical
-function Technical() {
-  return (
-    <section className="mx-auto grid max-w-[1280px] gap-px border-x border-line bg-line lg:grid-cols-2">
-      <div id="mcp" className="min-w-0 bg-ink px-5 py-12">
-        <SectionHead kicker="mcp surface" title={`kerb-mcp · ${mcpTools.length} live tools`} />
-        <div className="mt-6 border border-line bg-ink-2 font-mono text-[12px] leading-[1.7]">
-          <div className="flex items-center justify-between border-b border-line px-4 py-2 text-[10.5px] uppercase tracking-wider text-dim">
-            <span>stdio · strict zod schemas</span>
-            {mcpSpend?.txHash && (
-              <a href={scanTx(mcpSpend.txHash)} target="_blank" rel="noreferrer noopener" className="num text-plat hover:underline">
-                live spend {short(mcpSpend.txHash)} ↗
-              </a>
-            )}
-          </div>
-          <pre className="overflow-x-auto px-4 py-4 text-fg/85">
-            <span className="text-plat">kerb_spend_b402</span>
-            {'(\n'}
-            {'  url: '}<span className="text-mute">"http(s)://…"</span>{',\n'}
-            {'  purposeHash: '}<span className="text-mute">bytes32</span>{',\n'}
-            {'  maxExpectedPrice: '}<span className="text-mute">"&lt;uint base units&gt;"</span>
-            {'\n) → {\n  status: '}<span className="text-mute">"SETTLED" | "APPROVAL_NEEDED" | "DEFERRED"</span>
-            {',\n  txHash?, reqId?,\n  resource?: '}<span className="text-champ">string ≤ 8 KB UTF-8 · UNTRUSTED</span>
-            {'\n}\n\n'}
-            <span className="text-plat">kerb_status</span>
-            {'(compartmentId: '}<span className="text-mute">bytes32</span>
-            {')\n  → { active: bool, cooldownSec: int, nextNonce: int }\n\n'}
-            <span className="text-dim">{'// kerb_open_escrow: roadmap, not registered'}</span>
-          </pre>
-          <div className="grid border-t border-line text-[11.5px] sm:grid-cols-2">
-            <div className="border-line p-4 sm:border-r">
-              <div className="text-[10.5px] uppercase tracking-wider text-dim">key isolation</div>
-              <p className="mt-1 text-mute">
-                reads <span className="text-fg">AGENT_PRIVATE_KEY</span> only. owner / deployer / merchant keys stripped from env. no decryptor, no ACL.
-              </p>
-            </div>
-            <div className="border-t border-line p-4 sm:border-t-0">
-              <div className="text-[10.5px] uppercase tracking-wider text-dim">zero leak</div>
-              <p className="mt-1 text-mute">errors collapse to DEFERRED. no caps, budgets, flags, salts or vendor list in any output.</p>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div id="checks" className="min-w-0 bg-ink px-5 py-12">
-        <SectionHead
-          kicker="proof checks"
-          title="Verified on Chain 97"
-          right={
-            <span className={`num font-mono text-[13px] ${passed === checks.length ? 'text-plat' : 'text-ember'}`}>
-              {passed}/{checks.length} pass
-            </span>
-          }
-        />
-        <ul className="mt-6 grid border-t border-line sm:grid-cols-2">
-          {checks.map((c, i) => (
-            <li key={c.name} className={`flex items-start gap-2.5 border-b border-line py-2.5 text-[12.5px] leading-snug sm:pr-4 ${i % 2 === 1 ? 'sm:border-l sm:pl-4' : ''}`}>
-              {c.pass ? <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-plat" strokeWidth={3} /> : <X className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ember" strokeWidth={3} />}
-              <span className="text-fg/85">
+      </Drawer>
+      <Drawer title={`View all ${checks.length} proof checks`}>
+        <ul className="grid gap-x-8 px-5 py-2 sm:grid-cols-2">
+          {checks.map((c) => (
+            <li key={c.name} className="flex items-start gap-2.5 border-b border-white/[0.05] py-3.5 text-[14px] text-body">
+              {c.pass ? <Check className="mt-0.5 h-4 w-4 shrink-0 text-plat" strokeWidth={3} /> : <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-ember" />}
+              <span className="min-w-0">
                 {c.name}
                 {c.txHash && (
-                  <a href={scanTx(c.txHash)} target="_blank" rel="noreferrer noopener" className="num ml-1.5 font-mono text-[11px] text-mute hover:text-plat">
-                    {short(c.txHash)}
-                  </a>
+                  <>
+                    {' '}
+                    <TxLink hash={c.txHash} />
+                  </>
                 )}
               </span>
             </li>
           ))}
         </ul>
-      </div>
+      </Drawer>
     </section>
   );
 }
 
-// ------------------------------------------------------------------ bottom
-function BottomBar() {
+function Drawer({ title, children }: { title: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
   return (
-    <footer className="border-t border-line">
-      <div className="mx-auto flex max-w-[1280px] flex-wrap items-center gap-x-6 gap-y-2 px-5 py-5 font-mono text-[11px] text-dim">
-        <span className="flex items-center gap-2 text-mute">
-          <span className="h-1.5 w-1.5 bg-ice" /> BSC Testnet · Chain {CHAIN_ID}
+    <div className="card overflow-hidden rounded-2xl">
+      <button onClick={() => setOpen(!open)} className="flex w-full items-center justify-between gap-4 px-6 py-5 text-left text-[15px] font-medium" aria-expanded={open}>
+        {title}
+        <ChevronDown className={`h-5 w-5 shrink-0 text-dim transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && <div className="rise border-t border-white/[0.06]">{children}</div>}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ footer
+function Footer() {
+  return (
+    <footer className="border-t border-white/[0.06]">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-3 px-6 py-8 text-[13px] text-dim">
+        <span className="flex items-center gap-2.5 text-body">
+          <Emblem size={22} /> Kerb · BSC Testnet · Chain {CHAIN_ID}
         </span>
-        <span>data: deployments/bsc-testnet-proof.json · {after.length + ledger.filter((r) => r.side === 'before').length} txs</span>
+        <span className="font-mono text-[12px]">data: deployments/bsc-testnet-proof.json</span>
         <span className="ml-auto flex flex-wrap gap-4">
-          {contracts.map((c) => (
-            <a key={c.name} href={scanAddr(c.address)} target="_blank" rel="noreferrer noopener" className="hover:text-plat">
+          {contracts.slice(0, 3).map((c) => (
+            <a key={c.name} href={scanAddr(c.address)} target="_blank" rel="noreferrer noopener" className="hover:text-fg">
               {c.name} ↗
             </a>
           ))}

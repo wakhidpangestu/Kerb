@@ -20,7 +20,7 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: apiTarget ? { '/kerb-api': { target: apiTarget, changeOrigin: true, rewrite: (p) => p.replace(/^\/kerb-api/, '') } } : undefined,
-    fs: { strict: true, allow: [here('.'), here('../deployments'), here('../docs/TESTNET_BENCHMARKS.md')] },
+    fs: { strict: true, allow: [here('.'), here('../deployments'), here('../docs/TESTNET_BENCHMARKS.md'), here('../docs/phase2-test-output.txt')] },
   },
   preview: { host: 'localhost', port: 5173, strictPort: true },
 });

@@ -1,5 +1,6 @@
 // Single source of truth: the files the live Chain 97 run wrote. Nothing here is a hand-typed metric.
 import benchmarksMd from '../../docs/TESTNET_BENCHMARKS.md?raw';
+import mockTestOutput from '../../docs/phase2-test-output.txt?raw';
 import deployment from '../../deployments/bsc-testnet.json';
 import proof from '../../deployments/bsc-testnet-proof.json';
 
@@ -147,3 +148,17 @@ export const maxGas = ledger.reduce((m, r) => (BigInt(r.gasUsed) > m ? BigInt(r.
 export const adapterRefusal = checks.find((c) => c.name.includes('adapter refuses attacker vendor'));
 export const mcpSpend = checks.find((c) => c.name.includes('kerb_spend_b402 SETTLED'));
 export const mcpTools = checks.find((c) => c.tools)?.tools ?? [];
+
+// --- cleartext-mock gas spread, as printed by test/05-gas-symmetry in the committed local test output
+const spread = mockTestOutput.match(/max-min spread \(mock[^)]*\)\s*=\s*(\d+) gas/);
+export const mockSpreadGas = spread ? BigInt(spread[1]) : undefined;
+
+// --- latency ranges by kind
+const rangeOf = (xs: number[]) => (xs.length ? ([Math.min(...xs), Math.max(...xs)] as const) : undefined);
+export const merchantVerify = rangeOf(latency.filter((l) => l.what.startsWith('merchant verify')).map((l) => l.ms));
+export const ownerDecrypt = rangeOf(latency.filter((l) => l.what.startsWith('owner userDecrypt')).map((l) => l.ms));
+
+// --- scenario lookups (by the run's own labels)
+export const findAfter = (re: RegExp) => ledger.find((r) => r.side === 'after' && re.test(r.label));
+export const drains = ledger.filter((r) => r.moment === 'drain');
+export const checkBy = (re: RegExp) => checks.find((c) => re.test(c.name));
