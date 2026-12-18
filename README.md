@@ -83,8 +83,9 @@ node scripts/demo-unprotected-vs-kerb.ts  # writes proof JSON + benchmarks
 | `packages/mcp` | kerb-mcp stdio server |
 | `packages/api` | owner watcher, escalations, SSE (self-hosted) |
 | `scripts/` | probe, deploy, before/after demo |
+| `web/` | read-only proof viewer (`cd web && npm install && npm run dev`) |
 | `docs/PHASE3_CHECKPOINT.md` | live-run checkpoint |
 
 ## Not built (ROADMAP)
 
-`kerb_open_escrow`, a frontend UI, mainnet (Zama on BSC is testnet-only today), a hardware-authenticator demo (the live run used a software P-256 key that produces real WebAuthn assertions), and measured HCU.
+`kerb_open_escrow`, a UI for live spending or admin actions (`web/` is a read-only proof viewer), mainnet (Zama on BSC is testnet-only today), a hardware-authenticator demo (the live run used a software P-256 key that produces real WebAuthn assertions), and measured HCU.
