@@ -4,7 +4,7 @@ Session: Tue 2026-12-22, 10:00 UTC (17:00 WIB) — https://luma.com/zama-bnb-wor
 Project: Kerb, out-of-band spending firewall for AI agents on BSC Testnet (97). `KerbVault` holds official `cUSDCMock` (`0xbD87…9e78`), keeps per-agent caps encrypted (`euint64`), settles with `FHE.select` + `confidentialTransfer`.
 Stack (installed, verified): `@fhevm/solidity 0.14.9`, `@openzeppelin/confidential-contracts 0.5.3`, `@zama-fhe/sdk 3.9.2`, `@fhevm/hardhat-plugin-v3 0.14.2`.
 
-> Status line to update before the call: live receipts / measured HCU = **[fill from TESTNET_BENCHMARKS.md]**. Do not read analytic numbers as measured.
+> Status (live, 2026-12-17): deployed on chain 97 (KerbVault `0x010c3c0103146baa9e8559c025ac0691991551bb`), before/after demo 16/16 checks, `spend` ~1.17M gas, warm end-to-end 12.7–15.5 s. HCU per tx: **not reported** by SDK/relayer; ~1.54M is analytic only. Source: `docs/TESTNET_BENCHMARKS.md`.
 
 ## A. Versions & setup
 1. **OZ confidential 0.5.3 pins peer `@fhevm/solidity@0.11.1`.** We override to 0.14.9 (as the zama-solidity skill suggests). Is 0.5.3 source officially supported on protocol 0.14 / BSC testnet, or is an OZ release for 0.14 coming before 15 Jan?
@@ -28,7 +28,10 @@ Stack (installed, verified): `@fhevm/solidity 0.14.9`, `@openzeppelin/confidenti
 13. Two `ebool` latches (hard freeze until Passkey, soft pause until epoch rollover) vs one `euint8` counter: does that match your guidance for lowest HCU?
 14. Mainnet readiness: anything that will change for BNB mainnet (2027) that we should design for now (config contract, wrapper addresses, relayer billing)?
 
-## E. Live blockers to bring (fill after Phase 1)
-- [ ] probe results (`deployments/bsc-testnet-probe.json`)
-- [ ] any revert / relayer error text verbatim
-- [ ] measured HCU vs analytic table
+## E. Empirical gaps from the live run (ask first, top 3)
+15. **Per-tx HCU reporting.** After a tx we see 27 FHE executor logs on `spend`, but neither `@zama-fhe/sdk` 3.9.2 nor the relayer returns an HCU figure. Is there an API, event or relayer endpoint that reports consumed HCU (and depth) per tx on BSC testnet? If not, what is the recommended way to measure it so we can report a real number instead of the analytic ~1.54M?
+16. **First-encrypt cold start (~178.6 s).** A fresh process's first `sdk.encrypt` took 178.6 s on chain 97 (second: 4.2 s), which breaks MCP clients' 60 s tool timeout. One run also hit ECONNRESET during that download. Can the FHE public key / CRS be cached on disk across processes with `@zama-fhe/sdk` (a storage adapter instead of `memoryStorage`?), pre-fetched from a CDN, or reduced? Is there a smaller key for `euint64`-only inputs?
+17. **Small-delta gas symmetry.** On chain, the frozen `spend` uses 1,171,868 gas and the settled one 1,169,844 (~2k delta; the cleartext mock showed ~80k). What causes the remaining ~2k (zero vs nonzero SSTORE of result handles, ACL entries)? Is there a recommended pattern to make the outcomes gas-identical, and is a ~2k delta considered acceptable leakage in Zama's threat model?
+18. **Decrypt readiness.** Merchant `userDecrypt` after the receipt took 2.9–8.6 s and sometimes needed a second attempt. Is there a signal (event or relayer status) for "ciphertext ready to decrypt", so clients can avoid polling with backoff?
+
+Evidence to show: `deployments/bsc-testnet-proof.json`, `deployments/bsc-testnet-probe.json` (HCULimit caps 20M / 5M read live), tx links in `README.md`.
