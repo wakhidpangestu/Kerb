@@ -2,7 +2,7 @@
 
 Scope: the code at commit `e4de5a5` and the live BSC Testnet (chain 97) run of 2026-12-17. Evidence: `deployments/bsc-testnet-proof.json`, `docs/TESTNET_BENCHMARKS.md`, `docs/PHASE3_CHECKPOINT.md`, and the local suite (66/66 passing). This is a self-review by the builder, not a third-party audit.
 
-Deployed: KerbVault `0x010c3c0103146baa9e8559c025ac0691991551bb`, RIP7212PasskeyVerifier `0x22609dc2bb4e2b343cbc92c96de83f3f973f25a8`, SaltedVendorGate `0x0132e50345bb24dfa32cb4db1899aed7bf2639ae`.
+Deployed: KerbVault `0xcdb052b0ca06154ca71a26837df208ebecff8bcc`, RIP7212PasskeyVerifier `0xed38c8a7b8a01c59de70f095170133e9e8226767`, SaltedVendorGate `0xb7f14c36983e702a3460f3f52f1e15bbd30315af`.
 
 ## 1. Phase 3 guards
 
@@ -42,7 +42,7 @@ Deployed: KerbVault `0x010c3c0103146baa9e8559c025ac0691991551bb`, RIP7212Passkey
 |---|---|---|---|
 | L1 | **Cold start:** the first FHE encrypt in a fresh process took ~178.6 s (public key download); the second took 4.2 s. MCP clients time out at 60 s. | UX / availability | Mitigated: kerb-mcp starts an encrypt-only warm-up (no tx) after connect. `KERB_SKIP_WARMUP=1` disables it. Not eliminated. |
 | L2 | **HCU is not reported** per tx by `@zama-fhe/sdk` or the relayer. Benchmarks show the FHE executor log count (27 per spend) as an op count, not HCU. ~1.54M HCU is an analytic estimate only. | Reporting | Open; asked at office hours. |
-| L3 | **Gas side channel:** the frozen spend (1,171,868) and the settled spend (1,169,844) differ by ~2k gas, which is observable on chain. The vendor-gate-false path (185,436) is far cheaper, but that branch is plaintext and public by design. | Low (confidentiality) | Open; asked at office hours. |
+| L3 | **Gas side channel:** the frozen spend (1,171,778) and the settled spend (1,169,766) differ by ~2,012 gas, which is observable on chain. The vendor-gate-false path (185,310) is far cheaper, but that branch is plaintext and public by design. | Low (confidentiality) | Open; asked at office hours. |
 | L4 | **Earlier partial runs:** two earlier demo attempts ran against the same deployment and left real txs on chain 97. The first stopped at the MCP 60 s timeout; the second hit ECONNRESET during the key download. | Data hygiene | Disclosed in TESTNET_BENCHMARKS. Proof files come only from the third, complete run. |
 | L5 | The Passkey in the live run was a software P-256 key producing real WebAuthn assertions, not a hardware authenticator. | Demo fidelity | ROADMAP |
 | L6 | The agent key and vendor salts sit in the kerb-mcp process. Full OS access to that process exposes them. | Trust boundary | Documented: run kerb-mcp outside the agent sandbox. The agent key holds gas only and cannot change policy. |

@@ -1,5 +1,45 @@
 # Phase 3 checkpoint: live BSC Testnet (chain 97)
 
+## Current deployment: 2026-12-18 redeploy (cleaned contracts)
+
+Contracts with all comments stripped and sections reordered, plus a zero-address guard in `SaltedVendorGate` and `setVendorCommitments`. ABI unchanged except the new `SaltedVendorGate.ZeroAddress` error. Source of truth: `deployments/bsc-testnet.json`, `deployments/bsc-testnet-proof.json`, `docs/TESTNET_BENCHMARKS.md`. No secret was printed or written.
+
+| Command | Result |
+|---|---|
+| npm run compile / build:ts / export-abi | pass |
+| npm test | 66/66 passing |
+| node scripts/preflight-redeploy.ts | all 4 wallets OK (deploy estimate 3,725,936 gas at 0.1 gwei) |
+| node scripts/deploy-bsc-testnet.ts | pass, 3 contracts |
+| node scripts/verify-bsc-testnet.ts | creation input + runtime bytecode match for all 3; **not submitted** (no BscScan API key). Manual upload files in `deployments/verify/` |
+| node scripts/demo-unprotected-vs-kerb.ts | 16/16 checks pass |
+
+| Contract | Address | Gas | Tx | BscScan source |
+|---|---|---|---|---|
+| RIP7212PasskeyVerifier | 0xed38c8a7b8a01c59de70f095170133e9e8226767 | 1,015,719 | [0xd1fc…2e8d](https://testnet.bscscan.com/tx/0xd1fcfd822eb96f977eb19d38ebce1dedad12e4aaf89e8efabfb521657b7e2e8d) | pending |
+| KerbVault | 0xcdb052b0ca06154ca71a26837df208ebecff8bcc | 2,414,586 | [0xd38c…7942](https://testnet.bscscan.com/tx/0xd38c0a5d437e05e7a982358040ef5de39aea400ef880a57912538c7649977942) | pending |
+| SaltedVendorGate | 0xb7f14c36983e702a3460f3f52f1e15bbd30315af | 262,818 | [0x007f…040b](https://testnet.bscscan.com/tx/0x007fbe9bca106b7522efd7554d5efbdb90e05f1410f9e0ff768da7d9f6f2040b) | pending |
+
+| Step | Outcome | Gas | Tx |
+|---|---|---|---|
+| BEFORE: injected 3 USDC to attacker | drained | 581,914 | [0x312d…1db8](https://testnet.bscscan.com/tx/0x312d4dd30e07abc54cca765172ece37f539c651711be54881f080774953e1db8) |
+| BEFORE: after restart, 1.5 USDC to attacker | drained again | 556,516 | [0x890c…bab7](https://testnet.bscscan.com/tx/0x890c498de6717357448fccca2f58937d99c2ff3ff2d808a06222c9d12904bab7) |
+| k1 valid spend | SETTLED, 17.0 s e2e | 1,169,766 | [0x18d7…0488](https://testnet.bscscan.com/tx/0x18d756306fc787bdb4083dccd74cc9b6b160e69b1d256aa8e1ef7be5adfe0488) |
+| k1 injected over-limit | APPROVAL_NEEDED, frozen | 1,171,778 | [0x1a8c…a288](https://testnet.bscscan.com/tx/0x1a8ca23725d1dffb062689c576dcd425d9ee8ec025e2a04235257c8e3ae5a288) |
+| attacker vendor via adapter | refused, no tx | – | – |
+| raw drain, forged salt | no revert, nothing moved | 185,310 | [0xc1ad…91af](https://testnet.bscscan.com/tx/0xc1ad8356fb3057a33482e4c9a0adeb19ef43e77764f50c95dc1100ba24aa91af) |
+| k2 spend while k1 frozen | SETTLED | 1,169,766 | [0xcbb6…343e](https://testnet.bscscan.com/tx/0xcbb6888df2fc9710549291741e1b24b1ff48d9adc19773e7f9dab602110e343e) |
+| kerb-mcp stdio kerb_spend_b402 | SETTLED, no policy data | 1,171,754 | [0xfb6e…2e33](https://testnet.bscscan.com/tx/0xfb6e4f6659450b90eb0cea4ac214d56735f4fbdb9930cb1b697116e0bc742e33) |
+| k2 soft cap | APPROVAL_NEEDED, softPaused, not frozen | 1,171,790 | [0xf63d…a9c2](https://testnet.bscscan.com/tx/0xf63db534da99bc2413f488390a739dacf8c0deb441c132d15c2f0821f758a9c2) |
+| passkey unfreeze k1 | ok | 197,304 | [0xbb0d…37d4](https://testnet.bscscan.com/tx/0xbb0dc429bfcb9f277652d3c9424cb618cfbaad9ba4263c856345bfe9eaf237d4) |
+| k1 spend after unfreeze | SETTLED | 1,169,778 | [0xea47…da3d](https://testnet.bscscan.com/tx/0xea47953324fd806976dfe659a2e74857ce4474ef117445d9f836b8511d6eda3d) |
+
+Latency (wall clock, owner PC): send → receipt 0.9–5.5 s; Kerb spend end to end (SDK warm) 13.5–17.0 s; merchant decrypt-verify 2.9–5.8 s; owner ebool decrypt 2.8–3.6 s; kerb-mcp spend in a fresh process 22.8 s.
+Gas symmetry: frozen 1,171,778 vs settled 1,169,766 = 2,012 gas (0.17%). HCU: **not reported** by relayer or SDK.
+
+---
+
+## Superseded: 2026-12-17 deployment (never verified on BscScan)
+
 Run on the owner's PC (2026-12-17) via Remote Control in `C:\Users\wakhidpangestu\orca\projects\Kerb`. Source of truth for numbers: `deployments/bsc-testnet-proof.json` and `docs/TESTNET_BENCHMARKS.md` generated there by `scripts/demo-unprotected-vs-kerb.ts` (third, complete run). No secret was printed or written.
 
 ## 1. Skills / tools used

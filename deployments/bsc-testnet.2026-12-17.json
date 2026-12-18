@@ -1,0 +1,49 @@
+{
+  "network": "bscTestnet",
+  "chainId": 97,
+  "deployedAt": "2026-12-17T17:56:34.580Z",
+  "token": "0xbD875FBC6048461f703691793049Da082CeF9e78",
+  "ownerViewer": "0x23ca22feCed0aAa3c57450103f2092e515b49150",
+  "passkey": {
+    "qx": "0x293044a23ba3442df9c20a8a4226978860d39ff36e11f0aa8334e98eb1988934",
+    "qy": "0x215d66cfb98d2135df8718a1a5b1a2e33ab2d7e5bbab77bc2b3013ca4fedb35d",
+    "rpId": "localhost",
+    "origin": "http://localhost:5173",
+    "kind": "software P-256 demo key (.kerb/demo-passkey.json)"
+  },
+  "contracts": {
+    "RIP7212PasskeyVerifier": {
+      "address": "0x22609dc2bb4e2b343cbc92c96de83f3f973f25a8",
+      "label": "deploy RIP7212PasskeyVerifier.json",
+      "txHash": "0x3c9f5151e1d6afd108aa0e685c3e14eb6f1cadeac8480661f6d5f3f3d9602aaf",
+      "bscscan": "https://testnet.bscscan.com/tx/0x3c9f5151e1d6afd108aa0e685c3e14eb6f1cadeac8480661f6d5f3f3d9602aaf",
+      "status": "success",
+      "blockNumber": "149045731",
+      "gasUsed": "1015075",
+      "sendToReceiptMs": 5002,
+      "fheExecutorLogs": 0
+    },
+    "KerbVault": {
+      "address": "0x010c3c0103146baa9e8559c025ac0691991551bb",
+      "label": "deploy KerbVault.json",
+      "txHash": "0x2c84971e95fd418e2e91df575f92f1f94b25d8ed1919a3b7b5218dc6c7ffee28",
+      "bscscan": "https://testnet.bscscan.com/tx/0x2c84971e95fd418e2e91df575f92f1f94b25d8ed1919a3b7b5218dc6c7ffee28",
+      "status": "success",
+      "blockNumber": "149045742",
+      "gasUsed": "2410043",
+      "sendToReceiptMs": 4960,
+      "fheExecutorLogs": 0
+    },
+    "SaltedVendorGate": {
+      "address": "0x0132e50345bb24dfa32cb4db1899aed7bf2639ae",
+      "label": "deploy SaltedVendorGate.json",
+      "txHash": "0x8ee64d2f3b3fb7e5f38a36d4ebd7cdd54ee9dd929a5b8a49d45d7f1df8d3d24c",
+      "bscscan": "https://testnet.bscscan.com/tx/0x8ee64d2f3b3fb7e5f38a36d4ebd7cdd54ee9dd929a5b8a49d45d7f1df8d3d24c",
+      "status": "success",
+      "blockNumber": "149045752",
+      "gasUsed": "280631",
+      "sendToReceiptMs": 4932,
+      "fheExecutorLogs": 0
+    }
+  }
+}

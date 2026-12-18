@@ -1,0 +1,37 @@
+{
+  "language": "Solidity",
+  "sources": {
+    "project/contracts/gates/SaltedVendorGate.sol": {
+      "content": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.27;\n\nimport {IVendorGate} from \"../interfaces/IVendorGate.sol\";\n\ncontract SaltedVendorGate is IVendorGate {\n    uint256 private constant SALT_PROOF_LENGTH = 32;\n\n    address public immutable VAULT;\n\n    mapping(bytes32 policyRoot => mapping(bytes32 commitment => bool)) public isCommitted;\n\n    event CommitmentsSet(bytes32 indexed policyRoot, uint256 count, bool allowed);\n\n    error OnlyVault();\n    error ZeroAddress();\n\n    modifier onlyVault() {\n        if (msg.sender != VAULT) revert OnlyVault();\n        _;\n    }\n\n    constructor(address vault) {\n        if (vault == address(0)) revert ZeroAddress();\n        VAULT = vault;\n    }\n\n    function setCommitments(bytes32 policyRoot, bytes32[] calldata commitments, bool allowed) external onlyVault {\n        for (uint256 i = 0; i < commitments.length; ++i) {\n            isCommitted[policyRoot][commitments[i]] = allowed;\n        }\n        emit CommitmentsSet(policyRoot, commitments.length, allowed);\n    }\n\n    function verifyVendor(\n        bytes32 k,\n        address recipient,\n        uint32 catId,\n        bytes32 policyRoot,\n        bytes calldata proof\n    ) external view returns (bool) {\n        if (proof.length != SALT_PROOF_LENGTH) return false;\n        bytes32 salt = bytes32(proof);\n        return isCommitted[policyRoot][_commitment(k, recipient, catId, salt)];\n    }\n\n    function commitmentOf(bytes32 k, address recipient, uint32 catId, bytes32 salt) external pure returns (bytes32) {\n        return _commitment(k, recipient, catId, salt);\n    }\n\n    function _commitment(bytes32 k, address recipient, uint32 catId, bytes32 salt) private pure returns (bytes32) {\n        return keccak256(abi.encode(k, recipient, catId, salt));\n    }\n}\n"
+    },
+    "project/contracts/interfaces/IVendorGate.sol": {
+      "content": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.27;\n\ninterface IVendorGate {\n    function verifyVendor(\n        bytes32 k,\n        address recipient,\n        uint32 catId,\n        bytes32 policyRoot,\n        bytes calldata proof\n    ) external view returns (bool allowed);\n}\n"
+    }
+  },
+  "settings": {
+    "evmVersion": "cancun",
+    "optimizer": {
+      "enabled": true,
+      "runs": 800
+    },
+    "remappings": [
+      "npm/@fhevm/solidity@0.14.9/:encrypted-types/=npm/encrypted-types@0.0.4/",
+      "npm/@openzeppelin/confidential-contracts@0.5.3/:@fhevm/solidity/=npm/@fhevm/solidity@0.14.9/",
+      "npm/@openzeppelin/confidential-contracts@0.5.3/:@openzeppelin/contracts/=npm/@openzeppelin/contracts@5.6.1/",
+      "project/:@fhevm/solidity/=npm/@fhevm/solidity@0.14.9/",
+      "project/:@openzeppelin/confidential-contracts/=npm/@openzeppelin/confidential-contracts@0.5.3/",
+      "project/:@openzeppelin/contracts/=npm/@openzeppelin/contracts@5.6.1/"
+    ],
+    "viaIR": true,
+    "outputSelection": {
+      "*": {
+        "*": [
+          "abi",
+          "evm.bytecode",
+          "evm.deployedBytecode",
+          "metadata"
+        ]
+      }
+    }
+  }
+}

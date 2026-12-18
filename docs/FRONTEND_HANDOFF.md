@@ -6,9 +6,9 @@ No UI exists in this repo, and none was built in the sprint (ROADMAP). This spec
 
 | Name | Address |
 |---|---|
-| KerbVault | `0x010c3c0103146baa9e8559c025ac0691991551bb` |
-| RIP7212PasskeyVerifier | `0x22609dc2bb4e2b343cbc92c96de83f3f973f25a8` |
-| SaltedVendorGate | `0x0132e50345bb24dfa32cb4db1899aed7bf2639ae` |
+| KerbVault | `0xcdb052b0ca06154ca71a26837df208ebecff8bcc` |
+| RIP7212PasskeyVerifier | `0xed38c8a7b8a01c59de70f095170133e9e8226767` |
+| SaltedVendorGate | `0xb7f14c36983e702a3460f3f52f1e15bbd30315af` |
 | cUSDCMock (ERC-7984, 6 decimals) | `0xbD875FBC6048461f703691793049Da082CeF9e78` |
 | USDCMock (underlying) | `0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC` |
 
@@ -71,4 +71,4 @@ Never ship the owner token or the owner-viewer key to a browser served to anyone
 | softPaused | owner API (`softPaused = true`) | daily soft cap reached. Clears at the next 24 h epoch | amber pause with a countdown to the epoch rollover. No admin action needed |
 | warming up | kerb-mcp stderr `[kerb-mcp] FHE key material ready in N ms` / first spend | the first encrypt in a fresh process downloads FHE key material (measured ~178.6 s once on chain 97; 4.2 s after that) | spinner: "Preparing encryption keys (first run only, up to ~3 min)" |
 
-Measured latency to set expectations: warm spend 12.7–15.5 s end to end; send → receipt 0.9–5.3 s; merchant decrypt-verify 2.9–8.6 s.
+Measured latency to set expectations: warm spend 13.5–17.0 s end to end; send → receipt 0.9–5.5 s; merchant decrypt-verify 2.9–5.8 s.

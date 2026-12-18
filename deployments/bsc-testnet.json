@@ -1,7 +1,7 @@
 {
   "network": "bscTestnet",
   "chainId": 97,
-  "deployedAt": "2026-12-17T17:56:34.580Z",
+  "deployedAt": "2026-12-18T02:40:03.946Z",
   "token": "0xbD875FBC6048461f703691793049Da082CeF9e78",
   "ownerViewer": "0x23ca22feCed0aAa3c57450103f2092e515b49150",
   "passkey": {
@@ -13,36 +13,36 @@
   },
   "contracts": {
     "RIP7212PasskeyVerifier": {
-      "address": "0x22609dc2bb4e2b343cbc92c96de83f3f973f25a8",
+      "address": "0xed38c8a7b8a01c59de70f095170133e9e8226767",
       "label": "deploy RIP7212PasskeyVerifier.json",
-      "txHash": "0x3c9f5151e1d6afd108aa0e685c3e14eb6f1cadeac8480661f6d5f3f3d9602aaf",
-      "bscscan": "https://testnet.bscscan.com/tx/0x3c9f5151e1d6afd108aa0e685c3e14eb6f1cadeac8480661f6d5f3f3d9602aaf",
+      "txHash": "0xd1fcfd822eb96f977eb19d38ebce1dedad12e4aaf89e8efabfb521657b7e2e8d",
+      "bscscan": "https://testnet.bscscan.com/tx/0xd1fcfd822eb96f977eb19d38ebce1dedad12e4aaf89e8efabfb521657b7e2e8d",
       "status": "success",
-      "blockNumber": "149045731",
-      "gasUsed": "1015075",
-      "sendToReceiptMs": 5002,
+      "blockNumber": "149115294",
+      "gasUsed": "1015719",
+      "sendToReceiptMs": 5008,
       "fheExecutorLogs": 0
     },
     "KerbVault": {
-      "address": "0x010c3c0103146baa9e8559c025ac0691991551bb",
+      "address": "0xcdb052b0ca06154ca71a26837df208ebecff8bcc",
       "label": "deploy KerbVault.json",
-      "txHash": "0x2c84971e95fd418e2e91df575f92f1f94b25d8ed1919a3b7b5218dc6c7ffee28",
-      "bscscan": "https://testnet.bscscan.com/tx/0x2c84971e95fd418e2e91df575f92f1f94b25d8ed1919a3b7b5218dc6c7ffee28",
+      "txHash": "0xd38c0a5d437e05e7a982358040ef5de39aea400ef880a57912538c7649977942",
+      "bscscan": "https://testnet.bscscan.com/tx/0xd38c0a5d437e05e7a982358040ef5de39aea400ef880a57912538c7649977942",
       "status": "success",
-      "blockNumber": "149045742",
-      "gasUsed": "2410043",
-      "sendToReceiptMs": 4960,
+      "blockNumber": "149115312",
+      "gasUsed": "2414586",
+      "sendToReceiptMs": 4903,
       "fheExecutorLogs": 0
     },
     "SaltedVendorGate": {
-      "address": "0x0132e50345bb24dfa32cb4db1899aed7bf2639ae",
+      "address": "0xb7f14c36983e702a3460f3f52f1e15bbd30315af",
       "label": "deploy SaltedVendorGate.json",
-      "txHash": "0x8ee64d2f3b3fb7e5f38a36d4ebd7cdd54ee9dd929a5b8a49d45d7f1df8d3d24c",
-      "bscscan": "https://testnet.bscscan.com/tx/0x8ee64d2f3b3fb7e5f38a36d4ebd7cdd54ee9dd929a5b8a49d45d7f1df8d3d24c",
+      "txHash": "0x007fbe9bca106b7522efd7554d5efbdb90e05f1410f9e0ff768da7d9f6f2040b",
+      "bscscan": "https://testnet.bscscan.com/tx/0x007fbe9bca106b7522efd7554d5efbdb90e05f1410f9e0ff768da7d9f6f2040b",
       "status": "success",
-      "blockNumber": "149045752",
-      "gasUsed": "280631",
-      "sendToReceiptMs": 4932,
+      "blockNumber": "149115315",
+      "gasUsed": "262818",
+      "sendToReceiptMs": 4905,
       "fheExecutorLogs": 0
     }
   }

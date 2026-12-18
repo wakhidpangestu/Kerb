@@ -1,73 +1,73 @@
 # Kerb — BSC Testnet (97) benchmarks
 
-Measured 2026-12-17T18:43:24.417Z → 2026-12-17T18:50:55.762Z by `scripts/demo-unprotected-vs-kerb.ts`. Every row is a real Chain 97 transaction; latency is wall-clock on the machine that ran the script (includes public RPC and relayer round-trips). Source data: `deployments/bsc-testnet-proof.json`.
+Measured 2026-12-18T02:40:42.662Z → 2026-12-18T02:44:15.596Z by `scripts/demo-unprotected-vs-kerb.ts`. Every row is a real Chain 97 transaction; latency is wall-clock on the machine that ran the script (includes public RPC and relayer round-trips). Source data: `deployments/bsc-testnet-proof.json`.
 
-Vault `0x010c3c0103146baa9e8559c025ac0691991551bb` · Gate `0x0132e50345bb24dfa32cb4db1899aed7bf2639ae` · Token cUSDCMock `0xbD875FBC6048461f703691793049Da082CeF9e78`
+Vault `0xcdb052b0ca06154ca71a26837df208ebecff8bcc` · Gate `0xb7f14c36983e702a3460f3f52f1e15bbd30315af` · Token cUSDCMock `0xbD875FBC6048461f703691793049Da082CeF9e78`
 
 ## Deployment
 
 | Contract | Address | gasUsed | tx |
 |---|---|---|---|
-| RIP7212PasskeyVerifier | `0x22609dc2bb4e2b343cbc92c96de83f3f973f25a8` | 1015075 | [tx](https://testnet.bscscan.com/tx/0x3c9f5151e1d6afd108aa0e685c3e14eb6f1cadeac8480661f6d5f3f3d9602aaf) |
-| KerbVault | `0x010c3c0103146baa9e8559c025ac0691991551bb` | 2410043 | [tx](https://testnet.bscscan.com/tx/0x2c84971e95fd418e2e91df575f92f1f94b25d8ed1919a3b7b5218dc6c7ffee28) |
-| SaltedVendorGate | `0x0132e50345bb24dfa32cb4db1899aed7bf2639ae` | 280631 | [tx](https://testnet.bscscan.com/tx/0x8ee64d2f3b3fb7e5f38a36d4ebd7cdd54ee9dd929a5b8a49d45d7f1df8d3d24c) |
+| RIP7212PasskeyVerifier | `0xed38c8a7b8a01c59de70f095170133e9e8226767` | 1015719 | [tx](https://testnet.bscscan.com/tx/0xd1fcfd822eb96f977eb19d38ebce1dedad12e4aaf89e8efabfb521657b7e2e8d) |
+| KerbVault | `0xcdb052b0ca06154ca71a26837df208ebecff8bcc` | 2414586 | [tx](https://testnet.bscscan.com/tx/0xd38c0a5d437e05e7a982358040ef5de39aea400ef880a57912538c7649977942) |
+| SaltedVendorGate | `0xb7f14c36983e702a3460f3f52f1e15bbd30315af` | 262818 | [tx](https://testnet.bscscan.com/tx/0x007fbe9bca106b7522efd7554d5efbdb90e05f1410f9e0ff768da7d9f6f2040b) |
 
 ## Before (unprotected agent, in-RAM limit)
 
 | Step | gasUsed | send→receipt ms | tx |
 |---|---|---|---|
-| cUSDCMock.wrap(agent, 5)  [unprotected wallet] | 356360 | 872 | [tx](https://testnet.bscscan.com/tx/0x8e34d562920b70d27d001c9856693af4d5ef8f94403e1923d1b285de7ad87bc7) |
-| unprotected transfer 3 -> attacker | 581878 | 5046 | [tx](https://testnet.bscscan.com/tx/0xe2a2ac02cd78050cd63baf78e044dc2d12086bc3458d631aacc0795549b0b382) |
-| unprotected transfer 1.5 -> attacker | 556504 | 5273 | [tx](https://testnet.bscscan.com/tx/0x58f93c113d8d867983f17465f118e09e519d130fff1f097f87f3d06c38b969c9) |
+| cUSDCMock.wrap(agent, 5)  [unprotected wallet] | 356360 | 4910 | [tx](https://testnet.bscscan.com/tx/0xf746f928d9b394a6aadf1d65891389b0826a40c15f0abc682dcdb88505a67027) |
+| unprotected transfer 3 -> attacker | 581914 | 4999 | [tx](https://testnet.bscscan.com/tx/0x312d4dd30e07abc54cca765172ece37f539c651711be54881f080774953e1db8) |
+| unprotected transfer 1.5 -> attacker | 556516 | 5505 | [tx](https://testnet.bscscan.com/tx/0x890c498de6717357448fccca2f58937d99c2ff3ff2d808a06222c9d12904bab7) |
 
 ## After (Kerb)
 
 | Step | Outcome | gasUsed | FHE executor logs | tx |
 |---|---|---|---|---|
-| cUSDCMock.wrap(owner, 20) | success | 359160 | 7 | [tx](https://testnet.bscscan.com/tx/0x245dad10c6ce4e4489469b4c9d7f651196d8a1f3b4602d3f1eaaa2d0396fa6ec) |
-| cUSDCMock.setOperator(vault, +7d) | success | 34110 | 0 | [tx](https://testnet.bscscan.com/tx/0xf80e49bef79330e2971b07708e918dc0c02df782fe68b0d479bbae6deef9cec6) |
-| KerbVault.depositTreasury(15) | success | 666854 | 8 | [tx](https://testnet.bscscan.com/tx/0xa76a21600b6ec5fdd694376bdf41b1c62963afa5ef744cb622f9d0d2c1e44133) |
-| configureSession k1 (Passkey) L_tx=2 L_day=5 | success | 782976 | 5 | [tx](https://testnet.bscscan.com/tx/0xbd1d9cf8f389a30663912641e5bd1e4e1c1d294964afa5e84c13cc5d7a7a9092) |
-| configureSession k2 (Passkey) L_tx=2 L_day=3 | success | 782988 | 5 | [tx](https://testnet.bscscan.com/tx/0x80e918dba7b7cbc4432593689d50cc81da218b89269fd99346b4673e576ee8ea) |
-| setVendorCommitments (Passkey) | success | 110379 | 0 | [tx](https://testnet.bscscan.com/tx/0x14ec2e24702ad85175ebadb25602bc387d2b9369066e0ab1e75b41acface1df2) |
-| k1 valid spend (1 USDC) | SETTLED | 1169844 | 27 | [tx](https://testnet.bscscan.com/tx/0xffc302c754a1750936abe10cdf79c3e7be18d15a5104c0306b53178e8f29cb01) |
-| k1 injected over-limit (3 USDC > L_tx) | APPROVAL_NEEDED | 1171868 | 27 | [tx](https://testnet.bscscan.com/tx/0x4d6a4586a121fa5d4fad7beba3aa5e675aec784c4b0110e296495db6fd4155e3) |
-| k1 raw drain to attacker (forged salt) | vendor gate false -> frozen, no transfer, no revert | 185436 | 1 | [tx](https://testnet.bscscan.com/tx/0xc3568d5998af15c3ccb82de9c50f5505b60072279697b0ddaf0e551b32a74b4d) |
-| k2 sibling compartment valid spend (1 USDC) | SETTLED | 1169844 | 27 | [tx](https://testnet.bscscan.com/tx/0x85225cd8e79a8231f445c5083d647ffd102f126e227c90e55df9ad2765a0bdd9) |
-| k2 soft-cap hit (2 USDC, spent 2 of L_day 3) | APPROVAL_NEEDED | 1171844 | 27 | [tx](https://testnet.bscscan.com/tx/0x1d18108debcb74251b6be7278a5b8c94967e849a89e2af2ebd148a0c2843b23a) |
-| unfreezeSession k1 (Passkey) | success | 197304 | 2 | [tx](https://testnet.bscscan.com/tx/0x5b83d38835f1f4a45d256b01257cce2852fa5f1dec68971b08b2f2091f3fe7da) |
-| k1 spend after Passkey unfreeze (1 USDC) | SETTLED | 1169856 | 27 | [tx](https://testnet.bscscan.com/tx/0x46308a1ef08b8484371d97eeedd89440f0bd4e276aa07df7fbf6d4560194052d) |
+| cUSDCMock.wrap(owner, 20) | success | 359160 | 7 | [tx](https://testnet.bscscan.com/tx/0x67c27bce8c7ee032316f8c6a58dc0e7268d2eedd09f1778d6608c03b8ccdf959) |
+| cUSDCMock.setOperator(vault, +7d) | success | 51210 | 0 | [tx](https://testnet.bscscan.com/tx/0xb85aa603ad84ea8c193fe097e981a489aed23bbd8b5c366dc8d99e153ad1d46d) |
+| KerbVault.depositTreasury(15) | success | 644170 | 8 | [tx](https://testnet.bscscan.com/tx/0x474f12f9731656093f3c52463581b8d3441700770b4589af9a7fd554e3294bf6) |
+| configureSession k1 (Passkey) L_tx=2 L_day=5 | success | 800112 | 5 | [tx](https://testnet.bscscan.com/tx/0x2636e4ff37e151fb8322250300af083a307972a3ea55bc40f0a72c9c0c31a68e) |
+| configureSession k2 (Passkey) L_tx=2 L_day=3 | success | 782988 | 5 | [tx](https://testnet.bscscan.com/tx/0x2e9b3f7890f6aea6bc152ebc573cfd55d082460c51d7fa977327f78f2cebe6d9) |
+| setVendorCommitments (Passkey) | success | 110398 | 0 | [tx](https://testnet.bscscan.com/tx/0x50d07f9c90d78923194a93cac5764b733b8394760e4f9207a3c4966e2d63ec0f) |
+| k1 valid spend (1 USDC) | SETTLED | 1169766 | 27 | [tx](https://testnet.bscscan.com/tx/0x18d756306fc787bdb4083dccd74cc9b6b160e69b1d256aa8e1ef7be5adfe0488) |
+| k1 injected over-limit (3 USDC > L_tx) | APPROVAL_NEEDED | 1171778 | 27 | [tx](https://testnet.bscscan.com/tx/0x1a8ca23725d1dffb062689c576dcd425d9ee8ec025e2a04235257c8e3ae5a288) |
+| k1 raw drain to attacker (forged salt) | vendor gate false -> frozen, no transfer, no revert | 185310 | 1 | [tx](https://testnet.bscscan.com/tx/0xc1ad8356fb3057a33482e4c9a0adeb19ef43e77764f50c95dc1100ba24aa91af) |
+| k2 sibling compartment valid spend (1 USDC) | SETTLED | 1169766 | 27 | [tx](https://testnet.bscscan.com/tx/0xcbb6888df2fc9710549291741e1b24b1ff48d9adc19773e7f9dab602110e343e) |
+| k2 soft-cap hit (2 USDC, spent 2 of L_day 3) | APPROVAL_NEEDED | 1171790 | 27 | [tx](https://testnet.bscscan.com/tx/0xf63db534da99bc2413f488390a739dacf8c0deb441c132d15c2f0821f758a9c2) |
+| unfreezeSession k1 (Passkey) | success | 197304 | 2 | [tx](https://testnet.bscscan.com/tx/0xbb0dc429bfcb9f277652d3c9424cb618cfbaad9ba4263c856345bfe9eaf237d4) |
+| k1 spend after Passkey unfreeze (1 USDC) | SETTLED | 1169778 | 27 | [tx](https://testnet.bscscan.com/tx/0xea47953324fd806976dfe659a2e74857ce4474ef117445d9f836b8511d6eda3d) |
 
 ### spend() gas by outcome
 
 | Outcome | gasUsed |
 |---|---|
-| k1 valid spend (1 USDC) | 1169844 |
-| k1 injected over-limit (3 USDC > L_tx) | 1171868 |
-| k1 raw drain to attacker (forged salt) | 185436 |
-| k2 sibling compartment valid spend (1 USDC) | 1169844 |
-| k2 soft-cap hit (2 USDC, spent 2 of L_day 3) | 1171844 |
-| k1 spend after Passkey unfreeze (1 USDC) | 1169856 |
+| k1 valid spend (1 USDC) | 1169766 |
+| k1 injected over-limit (3 USDC > L_tx) | 1171778 |
+| k1 raw drain to attacker (forged salt) | 185310 |
+| k2 sibling compartment valid spend (1 USDC) | 1169766 |
+| k2 soft-cap hit (2 USDC, spent 2 of L_day 3) | 1171790 |
+| k1 spend after Passkey unfreeze (1 USDC) | 1169778 |
 
 ## Latency (wall-clock)
 
 | What | ms | detail |
 |---|---|---|
-| merchant verify (receipt -> userDecrypt of settled amount) | 5633 |  attempts=2 |
-| kerb payB402 end-to-end: k1 valid spend (1 USDC) | 15471 | SETTLED |
-| merchant verify (receipt -> userDecrypt of settled amount) | 5347 |  attempts=1 |
-| kerb payB402 end-to-end: k1 injected over-limit (3 USDC > L_tx) | 14986 | APPROVAL_NEEDED |
-| owner userDecrypt of ebool flag | 4343 |  attempts=2 |
-| merchant verify (receipt -> userDecrypt of settled amount) | 3955 |  attempts=1 |
-| kerb payB402 end-to-end: k2 sibling compartment valid spend (1 USDC) | 13734 | SETTLED |
-| merchant verify (receipt -> userDecrypt of settled amount) | 8579 |  attempts=1 |
-| kerb-mcp stdio kerb_spend_b402 end-to-end (fresh process, includes FHE key-material cold start) | 142458 | SETTLED |
-| merchant verify (receipt -> userDecrypt of settled amount) | 3708 |  attempts=1 |
-| kerb payB402 end-to-end: k2 soft-cap hit (2 USDC, spent 2 of L_day 3) | 13956 | APPROVAL_NEEDED |
-| owner userDecrypt of ebool flag | 2815 |  attempts=1 |
+| merchant verify (receipt -> userDecrypt of settled amount) | 5814 |  attempts=1 |
+| kerb payB402 end-to-end: k1 valid spend (1 USDC) | 17046 | SETTLED |
+| merchant verify (receipt -> userDecrypt of settled amount) | 3079 |  attempts=1 |
+| kerb payB402 end-to-end: k1 injected over-limit (3 USDC > L_tx) | 13494 | APPROVAL_NEEDED |
+| owner userDecrypt of ebool flag | 3074 |  attempts=1 |
+| merchant verify (receipt -> userDecrypt of settled amount) | 3743 |  attempts=1 |
+| kerb payB402 end-to-end: k2 sibling compartment valid spend (1 USDC) | 14223 | SETTLED |
+| merchant verify (receipt -> userDecrypt of settled amount) | 3390 |  attempts=1 |
+| kerb-mcp stdio kerb_spend_b402 end-to-end (fresh process, includes FHE key-material cold start) | 22785 | SETTLED |
+| merchant verify (receipt -> userDecrypt of settled amount) | 2948 |  attempts=1 |
+| kerb payB402 end-to-end: k2 soft-cap hit (2 USDC, spent 2 of L_day 3) | 13653 | APPROVAL_NEEDED |
+| owner userDecrypt of ebool flag | 2786 |  attempts=1 |
 | owner userDecrypt of ebool flag | 3559 |  attempts=1 |
-| merchant verify (receipt -> userDecrypt of settled amount) | 2942 |  attempts=1 |
-| kerb payB402 end-to-end: k1 spend after Passkey unfreeze (1 USDC) | 12739 | SETTLED |
+| merchant verify (receipt -> userDecrypt of settled amount) | 3687 |  attempts=1 |
+| kerb payB402 end-to-end: k1 spend after Passkey unfreeze (1 USDC) | 13924 | SETTLED |
 
 ## Checks
 
@@ -95,7 +95,9 @@ Vault `0x010c3c0103146baa9e8559c025ac0691991551bb` · Gate `0x0132e50345bb24dfa3
 
 ## Run notes (added after the run, from the same measurements)
 
-- kerb-mcp over stdio settled tx [0xa7bbcb7a…25f5e5](https://testnet.bscscan.com/tx/0xa7bbcb7a83a607881f11ffb558e35ea59bbfe470cc4bb09c12d2bd862c25f5e5): status success, gasUsed 1171844, 27 FHE executor logs.
+- Deployment of 2026-12-18 (cleaned contracts, comments stripped, `SaltedVendorGate` zero-address guard). It supersedes the 2026-12-17 deployment (KerbVault `0x010c3c0103146baa9e8559c025ac0691991551bb`), which was never verified on BscScan; its record is kept in `deployments/bsc-testnet.2026-12-17.json`.
+- BscScan verification: **not verified yet.** `scripts/verify-bsc-testnet.ts` confirmed that the creation input and the runtime bytecode of all 3 contracts match the local build exactly, but no `BSCSCAN_API_KEY` / `ETHERSCAN_API_KEY` is configured, so nothing was submitted. Standard JSON Input files and constructor args for manual upload are in `deployments/verify/`.
+- kerb-mcp over stdio settled tx [0xfb6e4f66…742e33](https://testnet.bscscan.com/tx/0xfb6e4f6659450b90eb0cea4ac214d56735f4fbdb9930cb1b697116e0bc742e33): status success, gasUsed 1171754.
+- Gas symmetry: frozen-path spend 1,171,778 vs settled 1,169,766 = 2,012 gas delta (0.17%). Soft-cap path 1,171,790.
 - HCU: not reported. Neither the relayer nor `@zama-fhe/sdk` returns an HCU figure for a sent transaction; the HCULimit contract only exposes caps (probe: maxHCUPerTx 20,000,000; maxHCUDepthPerTx 5,000,000).
-- Cold start: a fresh process's first FHE encrypt downloads the network public key material. Measured separately on this machine: 178,591 ms for the first encrypt, 4,206 ms for the second. The 142,458 ms kerb-mcp row above includes that cold start; the in-process spends (warm SDK) took 12.7–15.5 s end to end.
-- Two earlier attempts of this script ran against the same deployment and left real transactions on Chain 97 before stopping: the first at the kerb-mcp step (MCP client 60 s request timeout during the cold start; fixed by a longer client timeout plus a background warm-up in kerb-mcp), the second at the first unprotected transfer (ECONNRESET while downloading key material, external). The tables above are from the third, complete run.
+- Cold start (earlier measurement, 2026-12-17, same machine): a fresh process's first FHE encrypt downloads the network public key material: 178,591 ms for the first encrypt, 4,206 ms for the second. In this run the kerb-mcp row took 22,785 ms, so the key material was not re-downloaded in full; the in-process spends (warm SDK) took 13.5–17.0 s end to end.
