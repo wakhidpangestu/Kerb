@@ -1,0 +1,71 @@
+{
+  "probedAt": "2026-12-17T17:55:59.998Z",
+  "rpc": "https://bsc-testnet.bnbchain.org",
+  "chainId": 97,
+  "blockNumber": "149045678",
+  "blockTimestamp": "1797530155",
+  "codeSizeBytes": {
+    "cUSDCMock": 212,
+    "USDCMock": 4482,
+    "ACL": 170,
+    "Executor": 170,
+    "KMSVerifier": 170,
+    "InputVerifier": 170,
+    "HCULimit": 170
+  },
+  "cUSDCMock": {
+    "name": "Confidential USDC (Mock)",
+    "symbol": "cUSDCMock",
+    "decimals": 6,
+    "underlying": "0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC",
+    "rate": "1",
+    "selectorsInBytecode": {
+      "confidentialTransfer(address,bytes32)": false,
+      "confidentialTransferFrom(address,address,bytes32)": false,
+      "setOperator(address,uint48)": false,
+      "wrap(address,uint256)": false
+    },
+    "eip1967Implementation": "0x000000000000000000000000c2200ccdb8900a7678f0223528536332c2496795",
+    "implementation": {
+      "address": "0xc2200ccdb8900a7678f0223528536332c2496795",
+      "matchesExpected": true,
+      "codeSizeBytes": 22346,
+      "selectorsInBytecode": {
+        "confidentialTransfer(address,bytes32)": true,
+        "confidentialTransferFrom(address,address,bytes32)": true,
+        "setOperator(address,uint48)": true,
+        "wrap(address,uint256)": true
+      }
+    }
+  },
+  "USDCMock": {
+    "symbol": "USDCMock",
+    "decimals": 6,
+    "mint(address,uint256) selector in bytecode": true
+  },
+  "hcuLimits": {
+    "maxHCUPerTx": "20000000",
+    "maxHCUDepthPerTx": "5000000",
+    "globalHCUCapPerBlock": "281474976710655"
+  },
+  "rip7212": {
+    "address": "0x0000000000000000000000000000000000000100",
+    "validVector": {
+      "returned": "0x0000000000000000000000000000000000000000000000000000000000000001",
+      "gasEstimateIncl21000": "30775"
+    },
+    "invalidVector": {
+      "returned": "0x",
+      "gasEstimateIncl21000": "30775"
+    },
+    "interpretation": "active iff validVector.returned == 0x…01 (32 bytes) and invalidVector.returned == 0x"
+  },
+  "relayer": {
+    "url": "https://relayer.testnet.zama.org",
+    "endpoint": "/v2/keyurl",
+    "httpStatus": 200,
+    "reachable": true,
+    "latencyMs": 284
+  },
+  "elapsedMs": 3329
+}

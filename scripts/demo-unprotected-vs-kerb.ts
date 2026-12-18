@@ -294,6 +294,9 @@ console.log('\n[kerb-mcp stdio] spawning packages/mcp/src/main.ts');
     BSC_TESTNET_RPC_URL: process.env.BSC_TESTNET_RPC_URL ?? '',
   };
   if (process.env.ZAMA_RELAYER_API_KEY) env.ZAMA_RELAYER_API_KEY = process.env.ZAMA_RELAYER_API_KEY;
+  // Names only, never values: the child gets the agent key and nothing that could decrypt policy or sign as owner.
+  const mcpSrc = await readFile('packages/mcp/src/main.ts', 'utf8');
+  check('kerb-mcp stdio: no owner/deployer/merchant key or decrypt permit handed to the child', !Object.keys(env).some((k) => /OWNER|DEPLOYER|MERCHANT|PERMIT|API_TOKEN/.test(k)) && !/zamaDecryptor|userDecrypt|decryptBool|decryptUint/.test(mcpSrc), { envKeyNames: Object.keys(env).sort() });
   const transport = new StdioClientTransport({ command: process.execPath, args: ['packages/mcp/src/main.ts'], env, stderr: 'ignore' });
   const client = new Client({ name: 'kerb-demo', version: '0' });
   await client.connect(transport);
@@ -301,10 +304,11 @@ console.log('\n[kerb-mcp stdio] spawning packages/mcp/src/main.ts');
   check('kerb-mcp stdio: exactly 2 tools', JSON.stringify(tools) === JSON.stringify(['kerb_spend_b402', 'kerb_status']), { tools });
   const st = await client.callTool({ name: 'kerb_status', arguments: { compartmentId: K2 } });
   const t0 = performance.now();
-  const sp = await client.callTool({ name: 'kerb_spend_b402', arguments: { url: shop1.url, purposeHash: purpose, maxExpectedPrice: C(1).toString() } });
+  // Fresh child process: its first encrypt downloads FHE key material (cold start), so allow more than the 60 s default.
+  const sp = await client.callTool({ name: 'kerb_spend_b402', arguments: { url: shop1.url, purposeHash: purpose, maxExpectedPrice: C(1).toString() } }, undefined, { timeout: 420_000 });
   const ms = Math.round(performance.now() - t0);
   const sc = sp.structuredContent as { status: string; txHash?: Hex };
-  proof.latency.push({ what: 'kerb-mcp stdio kerb_spend_b402 end-to-end', status: sc.status, txHash: sc.txHash, ms });
+  proof.latency.push({ what: 'kerb-mcp stdio kerb_spend_b402 end-to-end (fresh process, includes FHE key-material cold start)', status: sc.status, txHash: sc.txHash, ms });
   check('kerb-mcp stdio: kerb_status shape', JSON.stringify(Object.keys(st.structuredContent ?? {}).sort()) === JSON.stringify(['active', 'cooldownSec', 'nextNonce']), { status: st.structuredContent });
   check('kerb-mcp stdio: kerb_spend_b402 SETTLED on Chain 97', sc.status === 'SETTLED', { txHash: sc.txHash, bscscan: sc.txHash ? scan(sc.txHash) : null });
   check('kerb-mcp stdio: output has no policy numbers', !/(maxPerTx|dailyBudget|spent|frozen|softPaused|salt)/i.test(JSON.stringify(sp)));

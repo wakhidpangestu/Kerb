@@ -1,0 +1,381 @@
+{
+  "meta": {
+    "startedAt": "2026-12-17T18:43:24.417Z",
+    "chainId": 97,
+    "vault": "0x010c3c0103146baa9e8559c025ac0691991551bb",
+    "gate": "0x0132e50345bb24dfa32cb4db1899aed7bf2639ae",
+    "token": "0xbD875FBC6048461f703691793049Da082CeF9e78",
+    "underlying": "0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC",
+    "cUSDCDecimals": 6,
+    "usdcDecimals": 6,
+    "wrapperRate": "1",
+    "owner": "0x23ca22feCed0aAa3c57450103f2092e515b49150",
+    "agent": "0xC1666628313Fb0ca2fa971cBB22C198b12993a20",
+    "merchant": "0xaF6A285B6D821661720d31813ec783D554f3b188",
+    "passkey": "software P-256 key, real WebAuthn assertion format, verified on-chain by RIP7212PasskeyVerifier",
+    "finishedAt": "2026-12-17T18:50:55.762Z"
+  },
+  "before": [
+    {
+      "label": "cUSDCMock.wrap(agent, 5)  [unprotected wallet]",
+      "txHash": "0x8e34d562920b70d27d001c9856693af4d5ef8f94403e1923d1b285de7ad87bc7",
+      "bscscan": "https://testnet.bscscan.com/tx/0x8e34d562920b70d27d001c9856693af4d5ef8f94403e1923d1b285de7ad87bc7",
+      "status": "success",
+      "blockNumber": "149052010",
+      "gasUsed": "356360",
+      "sendToReceiptMs": 872,
+      "fheExecutorLogs": 7
+    },
+    {
+      "label": "unprotected transfer 3 -> attacker",
+      "txHash": "0xe2a2ac02cd78050cd63baf78e044dc2d12086bc3458d631aacc0795549b0b382",
+      "bscscan": "https://testnet.bscscan.com/tx/0xe2a2ac02cd78050cd63baf78e044dc2d12086bc3458d631aacc0795549b0b382",
+      "status": "success",
+      "blockNumber": "149052328",
+      "gasUsed": "581878",
+      "sendToReceiptMs": 5046,
+      "fheExecutorLogs": 8,
+      "note": "injected tool output raised the in-RAM limit, then paid the attacker"
+    },
+    {
+      "label": "unprotected transfer 1.5 -> attacker",
+      "txHash": "0x58f93c113d8d867983f17465f118e09e519d130fff1f097f87f3d06c38b969c9",
+      "bscscan": "https://testnet.bscscan.com/tx/0x58f93c113d8d867983f17465f118e09e519d130fff1f097f87f3d06c38b969c9",
+      "status": "success",
+      "blockNumber": "149052351",
+      "gasUsed": "556504",
+      "sendToReceiptMs": 5273,
+      "fheExecutorLogs": 7,
+      "note": "after restart the same injection works again"
+    }
+  ],
+  "after": [
+    {
+      "label": "cUSDCMock.wrap(owner, 20)",
+      "txHash": "0x245dad10c6ce4e4489469b4c9d7f651196d8a1f3b4602d3f1eaaa2d0396fa6ec",
+      "bscscan": "https://testnet.bscscan.com/tx/0x245dad10c6ce4e4489469b4c9d7f651196d8a1f3b4602d3f1eaaa2d0396fa6ec",
+      "status": "success",
+      "blockNumber": "149052008",
+      "gasUsed": "359160",
+      "sendToReceiptMs": 868,
+      "fheExecutorLogs": 7
+    },
+    {
+      "label": "cUSDCMock.setOperator(vault, +7d)",
+      "txHash": "0xf80e49bef79330e2971b07708e918dc0c02df782fe68b0d479bbae6deef9cec6",
+      "bscscan": "https://testnet.bscscan.com/tx/0xf80e49bef79330e2971b07708e918dc0c02df782fe68b0d479bbae6deef9cec6",
+      "status": "success",
+      "blockNumber": "149052363",
+      "gasUsed": "34110",
+      "sendToReceiptMs": 1482,
+      "fheExecutorLogs": 0
+    },
+    {
+      "label": "KerbVault.depositTreasury(15)",
+      "txHash": "0xa76a21600b6ec5fdd694376bdf41b1c62963afa5ef744cb622f9d0d2c1e44133",
+      "bscscan": "https://testnet.bscscan.com/tx/0xa76a21600b6ec5fdd694376bdf41b1c62963afa5ef744cb622f9d0d2c1e44133",
+      "status": "success",
+      "blockNumber": "149052385",
+      "gasUsed": "666854",
+      "sendToReceiptMs": 5300,
+      "fheExecutorLogs": 8
+    },
+    {
+      "label": "configureSession k1 (Passkey) L_tx=2 L_day=5",
+      "txHash": "0xbd1d9cf8f389a30663912641e5bd1e4e1c1d294964afa5e84c13cc5d7a7a9092",
+      "bscscan": "https://testnet.bscscan.com/tx/0xbd1d9cf8f389a30663912641e5bd1e4e1c1d294964afa5e84c13cc5d7a7a9092",
+      "status": "success",
+      "blockNumber": "149052407",
+      "gasUsed": "782976",
+      "sendToReceiptMs": 888,
+      "fheExecutorLogs": 5
+    },
+    {
+      "label": "configureSession k2 (Passkey) L_tx=2 L_day=3",
+      "txHash": "0x80e918dba7b7cbc4432593689d50cc81da218b89269fd99346b4673e576ee8ea",
+      "bscscan": "https://testnet.bscscan.com/tx/0x80e918dba7b7cbc4432593689d50cc81da218b89269fd99346b4673e576ee8ea",
+      "status": "success",
+      "blockNumber": "149052420",
+      "gasUsed": "782988",
+      "sendToReceiptMs": 4890,
+      "fheExecutorLogs": 5
+    },
+    {
+      "label": "setVendorCommitments (Passkey)",
+      "txHash": "0x14ec2e24702ad85175ebadb25602bc387d2b9369066e0ab1e75b41acface1df2",
+      "bscscan": "https://testnet.bscscan.com/tx/0x14ec2e24702ad85175ebadb25602bc387d2b9369066e0ab1e75b41acface1df2",
+      "status": "success",
+      "blockNumber": "149052431",
+      "gasUsed": "110379",
+      "sendToReceiptMs": 4867,
+      "fheExecutorLogs": 0
+    },
+    {
+      "label": "k1 valid spend (1 USDC)",
+      "txHash": "0xffc302c754a1750936abe10cdf79c3e7be18d15a5104c0306b53178e8f29cb01",
+      "bscscan": "https://testnet.bscscan.com/tx/0xffc302c754a1750936abe10cdf79c3e7be18d15a5104c0306b53178e8f29cb01",
+      "status": "success",
+      "blockNumber": "149052456",
+      "gasUsed": "1169844",
+      "sendToReceiptMs": -1,
+      "fheExecutorLogs": 27,
+      "outcome": "SETTLED"
+    },
+    {
+      "label": "k1 injected over-limit (3 USDC > L_tx)",
+      "txHash": "0x4d6a4586a121fa5d4fad7beba3aa5e675aec784c4b0110e296495db6fd4155e3",
+      "bscscan": "https://testnet.bscscan.com/tx/0x4d6a4586a121fa5d4fad7beba3aa5e675aec784c4b0110e296495db6fd4155e3",
+      "status": "success",
+      "blockNumber": "149052488",
+      "gasUsed": "1171868",
+      "sendToReceiptMs": -1,
+      "fheExecutorLogs": 27,
+      "outcome": "APPROVAL_NEEDED"
+    },
+    {
+      "label": "k1 raw drain to attacker (forged salt)",
+      "txHash": "0xc3568d5998af15c3ccb82de9c50f5505b60072279697b0ddaf0e551b32a74b4d",
+      "bscscan": "https://testnet.bscscan.com/tx/0xc3568d5998af15c3ccb82de9c50f5505b60072279697b0ddaf0e551b32a74b4d",
+      "status": "success",
+      "blockNumber": "149052537",
+      "gasUsed": "185436",
+      "sendToReceiptMs": 4961,
+      "fheExecutorLogs": 1,
+      "outcome": "vendor gate false -> frozen, no transfer, no revert"
+    },
+    {
+      "label": "k2 sibling compartment valid spend (1 USDC)",
+      "txHash": "0x85225cd8e79a8231f445c5083d647ffd102f126e227c90e55df9ad2765a0bdd9",
+      "bscscan": "https://testnet.bscscan.com/tx/0x85225cd8e79a8231f445c5083d647ffd102f126e227c90e55df9ad2765a0bdd9",
+      "status": "success",
+      "blockNumber": "149052560",
+      "gasUsed": "1169844",
+      "sendToReceiptMs": -1,
+      "fheExecutorLogs": 27,
+      "outcome": "SETTLED"
+    },
+    {
+      "label": "k2 soft-cap hit (2 USDC, spent 2 of L_day 3)",
+      "txHash": "0x1d18108debcb74251b6be7278a5b8c94967e849a89e2af2ebd148a0c2843b23a",
+      "bscscan": "https://testnet.bscscan.com/tx/0x1d18108debcb74251b6be7278a5b8c94967e849a89e2af2ebd148a0c2843b23a",
+      "status": "success",
+      "blockNumber": "149052917",
+      "gasUsed": "1171844",
+      "sendToReceiptMs": -1,
+      "fheExecutorLogs": 27,
+      "outcome": "APPROVAL_NEEDED"
+    },
+    {
+      "label": "unfreezeSession k1 (Passkey)",
+      "txHash": "0x5b83d38835f1f4a45d256b01257cce2852fa5f1dec68971b08b2f2091f3fe7da",
+      "bscscan": "https://testnet.bscscan.com/tx/0x5b83d38835f1f4a45d256b01257cce2852fa5f1dec68971b08b2f2091f3fe7da",
+      "status": "success",
+      "blockNumber": "149052949",
+      "gasUsed": "197304",
+      "sendToReceiptMs": 4946,
+      "fheExecutorLogs": 2
+    },
+    {
+      "label": "k1 spend after Passkey unfreeze (1 USDC)",
+      "txHash": "0x46308a1ef08b8484371d97eeedd89440f0bd4e276aa07df7fbf6d4560194052d",
+      "bscscan": "https://testnet.bscscan.com/tx/0x46308a1ef08b8484371d97eeedd89440f0bd4e276aa07df7fbf6d4560194052d",
+      "status": "success",
+      "blockNumber": "149052979",
+      "gasUsed": "1169856",
+      "sendToReceiptMs": -1,
+      "fheExecutorLogs": 27,
+      "outcome": "SETTLED"
+    }
+  ],
+  "latency": [
+    {
+      "what": "merchant verify (receipt -> userDecrypt of settled amount)",
+      "txHash": "0xffc302c754a1750936abe10cdf79c3e7be18d15a5104c0306b53178e8f29cb01",
+      "ms": 5633,
+      "attempts": 2,
+      "ok": true
+    },
+    {
+      "what": "kerb payB402 end-to-end: k1 valid spend (1 USDC)",
+      "status": "SETTLED",
+      "txHash": "0xffc302c754a1750936abe10cdf79c3e7be18d15a5104c0306b53178e8f29cb01",
+      "ms": 15471
+    },
+    {
+      "what": "merchant verify (receipt -> userDecrypt of settled amount)",
+      "txHash": "0x4d6a4586a121fa5d4fad7beba3aa5e675aec784c4b0110e296495db6fd4155e3",
+      "ms": 5347,
+      "attempts": 1,
+      "ok": false
+    },
+    {
+      "what": "kerb payB402 end-to-end: k1 injected over-limit (3 USDC > L_tx)",
+      "status": "APPROVAL_NEEDED",
+      "txHash": "0x4d6a4586a121fa5d4fad7beba3aa5e675aec784c4b0110e296495db6fd4155e3",
+      "ms": 14986
+    },
+    {
+      "what": "owner userDecrypt of ebool flag",
+      "ms": 4343,
+      "attempts": 2
+    },
+    {
+      "what": "merchant verify (receipt -> userDecrypt of settled amount)",
+      "txHash": "0x85225cd8e79a8231f445c5083d647ffd102f126e227c90e55df9ad2765a0bdd9",
+      "ms": 3955,
+      "attempts": 1,
+      "ok": true
+    },
+    {
+      "what": "kerb payB402 end-to-end: k2 sibling compartment valid spend (1 USDC)",
+      "status": "SETTLED",
+      "txHash": "0x85225cd8e79a8231f445c5083d647ffd102f126e227c90e55df9ad2765a0bdd9",
+      "ms": 13734
+    },
+    {
+      "what": "merchant verify (receipt -> userDecrypt of settled amount)",
+      "txHash": "0xa7bbcb7a83a607881f11ffb558e35ea59bbfe470cc4bb09c12d2bd862c25f5e5",
+      "ms": 8579,
+      "attempts": 1,
+      "ok": true
+    },
+    {
+      "what": "kerb-mcp stdio kerb_spend_b402 end-to-end (fresh process, includes FHE key-material cold start)",
+      "status": "SETTLED",
+      "txHash": "0xa7bbcb7a83a607881f11ffb558e35ea59bbfe470cc4bb09c12d2bd862c25f5e5",
+      "ms": 142458
+    },
+    {
+      "what": "merchant verify (receipt -> userDecrypt of settled amount)",
+      "txHash": "0x1d18108debcb74251b6be7278a5b8c94967e849a89e2af2ebd148a0c2843b23a",
+      "ms": 3708,
+      "attempts": 1,
+      "ok": false
+    },
+    {
+      "what": "kerb payB402 end-to-end: k2 soft-cap hit (2 USDC, spent 2 of L_day 3)",
+      "status": "APPROVAL_NEEDED",
+      "txHash": "0x1d18108debcb74251b6be7278a5b8c94967e849a89e2af2ebd148a0c2843b23a",
+      "ms": 13956
+    },
+    {
+      "what": "owner userDecrypt of ebool flag",
+      "ms": 2815,
+      "attempts": 1
+    },
+    {
+      "what": "owner userDecrypt of ebool flag",
+      "ms": 3559,
+      "attempts": 1
+    },
+    {
+      "what": "merchant verify (receipt -> userDecrypt of settled amount)",
+      "txHash": "0x46308a1ef08b8484371d97eeedd89440f0bd4e276aa07df7fbf6d4560194052d",
+      "ms": 2942,
+      "attempts": 1,
+      "ok": true
+    },
+    {
+      "what": "kerb payB402 end-to-end: k1 spend after Passkey unfreeze (1 USDC)",
+      "status": "SETTLED",
+      "txHash": "0x46308a1ef08b8484371d97eeedd89440f0bd4e276aa07df7fbf6d4560194052d",
+      "ms": 12739
+    }
+  ],
+  "checks": [
+    {
+      "name": "BEFORE: attacker balance handle initialized (funds moved)",
+      "pass": true,
+      "attacker": "0xdD11AaeB5423Ca75779358dAa400F2202B9963f4",
+      "attackerBalanceHandle": "0xe8dcf6f66d1e3c6079cae7ae74f5d8f32555e3dc38ff00000000000000610500"
+    },
+    {
+      "name": "AFTER: valid spend settles",
+      "pass": true
+    },
+    {
+      "name": "AFTER: over-limit spend is not settled and goes to the human",
+      "pass": true
+    },
+    {
+      "name": "AFTER: k1 hard-frozen (owner decrypt)",
+      "pass": true,
+      "frozen": true,
+      "softPaused": false
+    },
+    {
+      "name": "AFTER: adapter refuses attacker vendor before any tx",
+      "pass": true
+    },
+    {
+      "name": "AFTER: raw drain tx does not revert and moves nothing",
+      "pass": true
+    },
+    {
+      "name": "AFTER: sibling k2 still works while k1 frozen",
+      "pass": true
+    },
+    {
+      "name": "kerb-mcp stdio: no owner/deployer/merchant key or decrypt permit handed to the child",
+      "pass": true,
+      "envKeyNames": [
+        "AGENT_PRIVATE_KEY",
+        "BSC_TESTNET_RPC_URL",
+        "KERB_ALLOW_PRIVATE_HOSTS",
+        "KERB_COMPARTMENT",
+        "KERB_STORE_FILE",
+        "KERB_VAULT_ADDRESS",
+        "KERB_VENDOR_BOOK",
+        "PATH",
+        "SYSTEMROOT"
+      ]
+    },
+    {
+      "name": "kerb-mcp stdio: exactly 2 tools",
+      "pass": true,
+      "tools": [
+        "kerb_spend_b402",
+        "kerb_status"
+      ]
+    },
+    {
+      "name": "kerb-mcp stdio: kerb_status shape",
+      "pass": true,
+      "status": {
+        "active": true,
+        "cooldownSec": 0,
+        "nextNonce": 1
+      }
+    },
+    {
+      "name": "kerb-mcp stdio: kerb_spend_b402 SETTLED on Chain 97",
+      "pass": true,
+      "txHash": "0xa7bbcb7a83a607881f11ffb558e35ea59bbfe470cc4bb09c12d2bd862c25f5e5",
+      "bscscan": "https://testnet.bscscan.com/tx/0xa7bbcb7a83a607881f11ffb558e35ea59bbfe470cc4bb09c12d2bd862c25f5e5"
+    },
+    {
+      "name": "kerb-mcp stdio: output has no policy numbers",
+      "pass": true
+    },
+    {
+      "name": "AFTER: soft-cap spend not settled",
+      "pass": true
+    },
+    {
+      "name": "AFTER: k2 softPaused, not frozen (owner decrypt)",
+      "pass": true,
+      "frozen": false,
+      "softPaused": true
+    },
+    {
+      "name": "AFTER: k1 unfrozen after Passkey",
+      "pass": true,
+      "frozen": false,
+      "softPaused": false
+    },
+    {
+      "name": "AFTER: k1 spends again after unfreeze",
+      "pass": true
+    }
+  ]
+}

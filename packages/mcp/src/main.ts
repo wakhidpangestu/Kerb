@@ -66,6 +66,19 @@ const server = createKerbMcpServer({
   status: () => agent.status(),
 });
 await server.connect(new StdioServerTransport());
+
+// Cold start: the first FHE encrypt downloads the network's public key material (measured ~3 min on Chain 97),
+// which would exceed a typical MCP client's 60 s tool timeout. Warm it in the background with an encrypt-only
+// call (no transaction, nothing persisted); tool calls work meanwhile and simply wait on the same download.
+if (process.env.KERB_SKIP_WARMUP !== '1') {
+  const t0 = performance.now();
+  void sdk
+    .encrypt({ values: [{ value: 0n, type: 'euint64' }], contractAddress: need('KERB_VAULT_ADDRESS') as Address, userAddress: account.address })
+    .then(
+      () => console.error(`[kerb-mcp] FHE key material ready in ${Math.round(performance.now() - t0)} ms`),
+      (e: unknown) => console.error('[kerb-mcp] warm-up failed (first spend will retry the download)', e instanceof Error ? e.message : ''),
+    );
+}
 process.on('SIGTERM', () => {
   sdk.terminate();
   process.exit(0);

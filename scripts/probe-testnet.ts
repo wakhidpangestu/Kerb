@@ -83,6 +83,20 @@ out.cUSDCMock = {
     slot: '0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc',
   }),
 };
+{
+  // The cUSDCMock proxy hides its selectors; check them in the EIP-1967 implementation's bytecode too.
+  const c = out.cUSDCMock as { eip1967Implementation?: Hex };
+  const impl = ('0x' + (c.eip1967Implementation ?? '0x').slice(-40)) as Address;
+  const implCode = await client.getCode({ address: impl });
+  (out.cUSDCMock as Record<string, unknown>).implementation = {
+    address: impl,
+    matchesExpected: impl.toLowerCase() === '0xc2200ccdb8900a7678f0223528536332c2496795',
+    codeSizeBytes: implCode ? (implCode.length - 2) / 2 : 0,
+    selectorsInBytecode: Object.fromEntries(
+      ['confidentialTransfer(address,bytes32)', 'confidentialTransferFrom(address,address,bytes32)', 'setOperator(address,uint48)', 'wrap(address,uint256)'].map((sig) => [sig, hasSelector(implCode, sig)]),
+    ),
+  };
+}
 out.USDCMock = {
   symbol: await tryRead(A.USDCMock, view('symbol', 'string')),
   decimals: await tryRead(A.USDCMock, view('decimals', 'uint8')),
@@ -110,6 +124,17 @@ out.rip7212 = {
   invalidVector: await callP256(P256_INVALID),
   interpretation: 'active iff validVector.returned == 0x…01 (32 bytes) and invalidVector.returned == 0x',
 };
+// Relayer reachability: GET {relayerUrl}/v2/keyurl (the public key-material endpoint the SDK fetches).
+const RELAYER = process.env.ZAMA_RELAYER_URL || 'https://relayer.testnet.zama.org';
+{
+  const r0 = performance.now();
+  try {
+    const res = await fetch(`${RELAYER}/v2/keyurl`, { signal: AbortSignal.timeout(15_000) });
+    out.relayer = { url: RELAYER, endpoint: '/v2/keyurl', httpStatus: res.status, reachable: res.ok, latencyMs: Math.round(performance.now() - r0) };
+  } catch (e) {
+    out.relayer = { url: RELAYER, endpoint: '/v2/keyurl', reachable: false, error: (e as Error).message.slice(0, 160) };
+  }
+}
 out.elapsedMs = Date.now() - t0;
 
 await mkdir('deployments', { recursive: true });
