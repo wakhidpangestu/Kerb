@@ -9,3 +9,6 @@ coverage/
 
 .kerb/
 deployments/*.local.json
+
+# local git bundle copy
+kerb.bundle
