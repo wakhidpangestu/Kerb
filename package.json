@@ -10,7 +10,9 @@
     "mcp": "node packages/mcp/src/main.ts",
     "probe": "node scripts/probe-testnet.ts",
     "deploy:testnet": "node scripts/deploy-bsc-testnet.ts",
-    "demo:testnet": "node scripts/demo-unprotected-vs-kerb.ts"
+    "demo:testnet": "node scripts/demo-unprotected-vs-kerb.ts",
+    "preflight:testnet": "node scripts/preflight-redeploy.ts",
+    "verify:testnet": "node scripts/verify-bsc-testnet.ts"
   },
   "overrides": {
     "@openzeppelin/confidential-contracts": {

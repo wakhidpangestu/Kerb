@@ -1,0 +1,55 @@
+# Kerb contracts: design notes
+
+The Solidity sources carry no comments (SPDX and pragma only). This file keeps the design rationale that used to live in NatSpec.
+
+## KerbVault
+
+Out-of-band spending firewall for autonomous AI agents. It holds an ERC-7984 confidential token (cUSDCMock on BSC Testnet) and lets each agent compartment `k` spend only within encrypted per-tx and per-epoch caps, and only to allowlisted vendors. Policy changes need the human's passkey (WebAuthn with UP=1 and UV=1). The agent key can only call `spend`.
+
+### What is public, encrypted, and who decrypts
+
+- **Public:** compartment ids, agentSigner, vendorGate, vendorPolicyRoot, cooldown, epoch start, nonces, timestamps, recipient, catId, h402, the vendor-gate answer `vZk`, emergencyPaused, token address, event handles.
+- **Encrypted (euint64 / ebool):** maxPerTx (L_tx), dailyBudget (L_day), spentInWindow (S_k), frozen, softPaused, and the settled amount of every spend.
+- **Who decrypts:** ownerViewer (all policy and state handles plus settled amounts); the recipient (only the `transferred` handle paid to it, granted by the ERC-7984 token itself); an auditor (only settled amounts of future spends, after a passkey grant). agentSigner never gets ACL on anything. Nothing is made publicly decryptable.
+
+### Window
+
+Fixed (tumbling) epoch of `EPOCH_DURATION = 86400 s`, not a sliding window. A compromised agent can spend up to L_day just before a boundary and up to L_day again just after it (at most 2 × L_day in a short interval). This is an accepted trade-off to keep O(1) FHE cost.
+
+### Spend flow
+
+1. Plaintext fast-fail on public inputs (emergency pause, signer, nonce, cooldown, limits on public fields).
+2. Epoch rollover.
+3. Public vendor gate, bounded gas and non-reverting. `vZk` is public, so branching on it reveals nothing new. A false answer is a hard violation: freeze, no transfer, no revert, and `settledHandle = bytes32(0)`.
+4. Encrypted policy circuit with `FHE.select` only (no branching on ciphertexts), then the ERC-7984 transfer, ACL grants and one `SpendAttempt` event for every outcome.
+
+- **Hard violation** (amount > L_tx, or vendor gate false) latches `encFrozen` until a passkey `unfreezeSession`.
+- **Soft violation** (within L_tx but S_k + amount > L_day, or uint64 overflow) latches `encSoftPaused` for the rest of the current epoch only.
+- S_k counts the authorized amount, so it fails closed if the shared treasury is short.
+- The gate call checks that a failure is attributable to the gate and not to a caller-starved gas budget.
+
+### Admin (passkey) actions
+
+`configureSession`, `setVendorCommitments`, `unfreezeSession`, `setEmergencyPause`, `grantAuditorAccess`, `rotatePasskey`. Each signs `adminChallenge(...)`, which binds the action, the vault, the chain, a nonce and the encrypted input handles, so a relayer or the agent cannot swap ciphertexts under a valid signature. Used challenge hashes are recorded in `usedChallengeHashes`.
+
+`depositTreasury` credits the amount the token reports as transferred (an encrypted 0 if the sender could not pay), never the requested amount. The sender must first call `TOKEN.setOperator(vault, until)`.
+
+## SaltedVendorGate
+
+O(1) salted Keccak-256 commitment allowlist with zero FHE operations.
+
+- `commitment = keccak256(abi.encode(k, recipient, catId, salt))`, with a salt of at least 128 bits of entropy kept off-chain.
+- Hidden: vendors that have never been paid (their commitments are opaque without the salt).
+- Public once used: recipient, catId and salt of that vendor (calldata), and the boolean answer.
+- Only the vault, whose admin path is passkey-gated, can write commitments (`onlyVault`).
+
+## RIP7212PasskeyVerifier
+
+Thin wrapper around OpenZeppelin `WebAuthn.verify`. Signature checking goes through OpenZeppelin `P256`, which calls the secp256r1 precompile at `0x100` (RIP-7212 / BEP-381 on BSC) and falls back to pure Solidity when the precompile is absent.
+
+OpenZeppelin checks type, challenge, signature (low-s), UP, UV (required here), BE/BS. It does not check `rpIdHash` or `origin`, so this wrapper adds both:
+
+- `authenticatorData[0:32] == RP_ID_HASH` (sha256 of the relying-party id), with a minimum authenticator data length of 37 bytes.
+- `clientDataJSON[originIndex:]` starts with `"origin":"<expected origin>"` (bounded byte compare, no JSON parsing).
+
+The constructor rejects an empty rpIdHash or an empty origin (`InvalidRelyingParty`).

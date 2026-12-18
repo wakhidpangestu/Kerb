@@ -85,6 +85,7 @@ node scripts/demo-unprotected-vs-kerb.ts  # writes proof JSON + benchmarks
 | `scripts/` | probe, deploy, before/after demo |
 | `web/` | read-only proof viewer (`cd web && npm install && npm run dev`) |
 | `docs/PHASE3_CHECKPOINT.md` | live-run checkpoint |
+| `docs/CONTRACTS.md` | contract layout, guards and BscScan verification |
 
 ## Not built (ROADMAP)
 

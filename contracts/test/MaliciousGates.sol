@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.27;
 
-/// @notice TEST ONLY. Vendor gates that misbehave in every way KerbVault must survive without reverting.
 contract MaliciousGate {
     enum Mode {
         Revert,
@@ -14,12 +13,14 @@ contract MaliciousGate {
 
     Mode public immutable MODE;
 
+    error Nope();
+
     constructor(Mode mode) {
         MODE = mode;
     }
 
     fallback(bytes calldata) external returns (bytes memory) {
-        if (MODE == Mode.Revert) revert("nope");
+        if (MODE == Mode.Revert) revert Nope();
         if (MODE == Mode.BurnGas) {
             uint256 x;
             while (true) {

@@ -6,35 +6,15 @@ import {ZamaBscConfig} from "@fhevm/solidity/config/ZamaConfig.sol";
 import {IERC7984} from "@openzeppelin/confidential-contracts/interfaces/IERC7984.sol";
 import {FHESafeMath} from "@openzeppelin/confidential-contracts/utils/FHESafeMath.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
-
 import {IVendorGate} from "./interfaces/IVendorGate.sol";
 import {IPasskeyVerifier} from "./interfaces/IPasskeyVerifier.sol";
 import {SaltedVendorGate} from "./gates/SaltedVendorGate.sol";
 
-/// @title KerbVault
-/// @notice Out-of-band spending firewall for autonomous AI agents. Holds an ERC-7984 confidential token (cUSDCMock on
-///         BSC Testnet) and lets each agent compartment `k` spend only within encrypted per-tx and per-epoch caps,
-///         only to allowlisted vendors. Policy changes need the human's Passkey (WebAuthn, UP=1 and UV=1); the agent
-///         key can only call `spend`.
-///
-/// Confidentiality design (what is public / encrypted / who decrypts):
-///  - PUBLIC: compartment ids, agentSigner, vendorGate, vendorPolicyRoot, cooldown, epoch start, nonces, timestamps,
-///    recipient, catId, h402, the vendor-gate answer `vZk`, emergencyPaused, token address, event handles.
-///  - ENCRYPTED (euint64/ebool): maxPerTx (L_tx), dailyBudget (L_day), spentInWindow (S_k), frozen, softPaused, and the
-///    settled amount of every spend.
-///  - WHO DECRYPTS: ownerViewer (all policy/state handles + settled amounts); recipient (only the `transferred`
-///    handle paid to it, granted by the ERC-7984 token itself); auditor (only settled amounts after a Passkey grant).
-///    agentSigner never gets ACL on anything. Nothing is ever made publicly decryptable.
-///
-/// Window: FIXED-EPOCH (tumbling) window of EPOCH_DURATION = 86400 s, not a sliding window. A compromised agent
-/// can spend up to L_day just before a boundary and up to L_day again just after it (<= 2 * L_day in a short
-/// interval). Accepted trade-off to keep O(1) FHE cost.
 contract KerbVault is ZamaBscConfig, ReentrancyGuard {
-    // ---------------------------------------------------------------- types
     struct SpendIntent {
         address recipient;
         uint32 catId;
-        bytes32 h402; // hash of the HTTP 402 invoice / request being paid
+        bytes32 h402;
         uint64 deadline;
         uint64 nonce;
     }
@@ -63,12 +43,10 @@ contract KerbVault is ZamaBscConfig, ReentrancyGuard {
         ebool encSoftPaused;
     }
 
-    // ---------------------------------------------------------------- constants
     uint64 public constant EPOCH_DURATION = 86400;
     uint256 public constant GATE_GAS = 50_000;
     bytes32 public constant ADMIN_DOMAIN = keccak256("KERB_ADMIN_V1");
 
-    // ---------------------------------------------------------------- immutables / state
     IERC7984 public immutable TOKEN;
     IPasskeyVerifier public immutable PASSKEY_VERIFIER;
     address public immutable OWNER_VIEWER;
@@ -77,12 +55,11 @@ contract KerbVault is ZamaBscConfig, ReentrancyGuard {
     bytes32 public passkeyY;
     uint256 public adminNonce;
     bool public emergencyPaused;
+    mapping(bytes32 challengeKey => bool) public usedChallengeHashes;
 
     euint64 private _encTotalDeposited;
     mapping(bytes32 k => Session) private _sessions;
-    mapping(bytes32 challengeKey => bool) public usedChallengeHashes;
 
-    // ---------------------------------------------------------------- events (handles + public metadata only)
     event SessionConfigured(bytes32 indexed k, address indexed agentSigner, address vendorGate, bytes32 vendorPolicyRoot);
     event SessionUnfrozen(bytes32 indexed k);
     event EmergencyPauseSet(bool paused);
@@ -90,11 +67,8 @@ contract KerbVault is ZamaBscConfig, ReentrancyGuard {
     event PasskeyRotated(bytes32 qx, bytes32 qy);
     event TreasuryDeposited(address indexed from, bytes32 transferredHandle);
     event EpochRolled(bytes32 indexed k, uint64 windowStart);
-    /// @dev Same event for every outcome. `settledHandle` is the ERC-7984 `transferred` handle (encrypted amount
-    ///      actually moved, 0 when blocked) or bytes32(0) when the public vendor gate rejected.
     event SpendSettled(bytes32 indexed k, address indexed recipient, bytes32 indexed h402, bytes32 settledHandle);
 
-    // ---------------------------------------------------------------- errors (all on public inputs only)
     error EmergencyPaused();
     error SessionInactive();
     error NotAgent();
@@ -106,7 +80,6 @@ contract KerbVault is ZamaBscConfig, ReentrancyGuard {
     error InsufficientGasForGate();
     error ZeroAddress();
 
-    // ---------------------------------------------------------------- constructor
     constructor(IERC7984 token, IPasskeyVerifier verifier, address ownerViewer, bytes32 qx, bytes32 qy) {
         if (address(token) == address(0) || address(verifier) == address(0) || ownerViewer == address(0)) {
             revert ZeroAddress();
@@ -118,23 +91,6 @@ contract KerbVault is ZamaBscConfig, ReentrancyGuard {
         passkeyY = qy;
     }
 
-    // ================================================================ Passkey admin
-    /// @notice Challenge the human's Passkey must sign for an admin action.
-    function adminChallenge(bytes4 selector, bytes32 paramsHash) public view returns (bytes32) {
-        return keccak256(abi.encode(ADMIN_DOMAIN, block.chainid, address(this), selector, adminNonce, paramsHash));
-    }
-
-    function _requirePasskey(bytes4 selector, bytes32 paramsHash, IPasskeyVerifier.PasskeyProof calldata auth) private {
-        bytes32 challenge = adminChallenge(selector, paramsHash);
-        if (!PASSKEY_VERIFIER.verify(challenge, auth, passkeyX, passkeyY)) revert PasskeyInvalid();
-        unchecked {
-            ++adminNonce;
-        }
-    }
-
-    /// @notice Create or reconfigure compartment `k`. Resets the epoch, spend, frozen and softPaused state.
-    /// @dev Encrypted inputs must be encrypted for (this vault, msg.sender). The Passkey signs over the input handles,
-    ///      so a relayer (or the agent) cannot swap ciphertexts under a valid signature.
     function configureSession(
         bytes32 k,
         SessionConfig calldata cfg,
@@ -164,7 +120,6 @@ contract KerbVault is ZamaBscConfig, ReentrancyGuard {
         emit SessionConfigured(k, cfg.agentSigner, cfg.vendorGate, cfg.vendorPolicyRoot);
     }
 
-    /// @notice Write vendor commitments into a SaltedVendorGate owned by this vault.
     function setVendorCommitments(
         SaltedVendorGate gate,
         bytes32 policyRoot,
@@ -174,10 +129,10 @@ contract KerbVault is ZamaBscConfig, ReentrancyGuard {
     ) external nonReentrant {
         bytes32 paramsHash = keccak256(abi.encode(address(gate), policyRoot, commitments, allowed));
         _requirePasskey(this.setVendorCommitments.selector, paramsHash, auth);
+        if (address(gate) == address(0)) revert ZeroAddress();
         gate.setCommitments(policyRoot, commitments, allowed);
     }
 
-    /// @notice Clear the hard freeze and the soft pause of compartment `k`.
     function unfreezeSession(bytes32 k, IPasskeyVerifier.PasskeyProof calldata auth) external nonReentrant {
         _requirePasskey(this.unfreezeSession.selector, keccak256(abi.encode(k)), auth);
         Session storage s = _sessions[k];
@@ -187,15 +142,12 @@ contract KerbVault is ZamaBscConfig, ReentrancyGuard {
         emit SessionUnfrozen(k);
     }
 
-    /// @notice Global kill switch (Layer 3). Blocks every compartment's `spend` before any FHE work.
     function setEmergencyPause(bool paused, IPasskeyVerifier.PasskeyProof calldata auth) external nonReentrant {
         _requirePasskey(this.setEmergencyPause.selector, keccak256(abi.encode(paused)), auth);
         emergencyPaused = paused;
         emit EmergencyPauseSet(paused);
     }
 
-    /// @notice Selective disclosure: `auditor` gets ACL on the settled amount of FUTURE spends of `k` only.
-    ///         No access to caps, budget, spent counter or flags. address(0) stops future grants (past grants stay).
     function grantAuditorAccess(bytes32 k, address auditor, IPasskeyVerifier.PasskeyProof calldata auth) external nonReentrant {
         _requirePasskey(this.grantAuditorAccess.selector, keccak256(abi.encode(k, auditor)), auth);
         _sessions[k].auditor = auditor;
@@ -209,10 +161,6 @@ contract KerbVault is ZamaBscConfig, ReentrancyGuard {
         emit PasskeyRotated(qx, qy);
     }
 
-    // ================================================================ treasury
-    /// @notice Pull confidential tokens from msg.sender into the shared treasury.
-    /// @dev msg.sender must first call `TOKEN.setOperator(address(this), until)`. Credits the amount the token
-    ///      reports as transferred (an encrypted 0 if the sender could not pay), never the requested amount.
     function depositTreasury(externalEuint64 encAmt, bytes calldata inputProof) external nonReentrant returns (euint64 transferred) {
         euint64 amt = FHE.fromExternal(encAmt, inputProof);
         FHE.allowTransient(amt, address(TOKEN));
@@ -225,13 +173,6 @@ contract KerbVault is ZamaBscConfig, ReentrancyGuard {
         emit TreasuryDeposited(msg.sender, euint64.unwrap(transferred));
     }
 
-    // ================================================================ spend
-    /// @notice Agent-initiated payment. Never reverts on an encrypted outcome: blocked spends move an encrypted 0.
-    /// @dev Flow: Layer 3 plaintext fast-fail -> epoch rollover -> bounded non-reverting vendor gate ->
-    ///      FHE policy circuit (FHE.select, no branching on ciphertexts) -> ERC-7984 transfer -> ACL -> event.
-    ///      Hard violation (amount > L_tx, or vendor gate false) latches encFrozen until a Passkey unfreeze.
-    ///      Soft violation (within L_tx but S_k + amount > L_day, or uint64 overflow) latches encSoftPaused for the
-    ///      rest of the current epoch only.
     function spend(
         bytes32 k,
         SpendIntent calldata intent,
@@ -241,7 +182,6 @@ contract KerbVault is ZamaBscConfig, ReentrancyGuard {
     ) external nonReentrant returns (bytes32 settledHandle) {
         Session storage s = _sessions[k];
 
-        // ---- Layer 3: plaintext fast-fail (all inputs here are already public)
         if (emergencyPaused) revert EmergencyPaused();
         if (!s.active) revert SessionInactive();
         if (msg.sender != s.agentSigner) revert NotAgent();
@@ -259,89 +199,26 @@ contract KerbVault is ZamaBscConfig, ReentrancyGuard {
 
         _rollEpochIfDue(k, s);
 
-        // ---- Layer 4A: public vendor gate, bounded and non-reverting
-        bool vZk = _callGate(s, k, intent, vendorProof);
-        if (!vZk) {
-            // vZk is public: branching on it reveals nothing new. Hard violation -> freeze, no transfer, no revert.
+        if (!_callGate(s, k, intent, vendorProof)) {
             s.encFrozen = _keep(FHE.asEbool(true));
             emit SpendSettled(k, intent.recipient, intent.h402, bytes32(0));
             return bytes32(0);
         }
 
-        // ---- Layer 4B: encrypted policy circuit
         euint64 amt = FHE.fromExternal(encAmt, inputProof);
         euint64 transferred = _settle(s, intent.recipient, amt);
 
         FHE.allow(transferred, OWNER_VIEWER);
         if (s.auditor != address(0)) FHE.allow(transferred, s.auditor);
-        // recipient already has ACL on `transferred` (granted by ERC7984._update). agentSigner gets nothing.
 
         settledHandle = euint64.unwrap(transferred);
         emit SpendSettled(k, intent.recipient, intent.h402, settledHandle);
     }
 
-    function _settle(Session storage s, address recipient, euint64 amt) private returns (euint64 transferred) {
-        ebool withinTx = FHE.le(amt, s.encMaxPerTx);
-        (ebool addOk, euint64 newSpent) = FHESafeMath.tryAdd(s.encSpentInWindow, amt);
-        ebool withinDay = FHE.and(addOk, FHE.le(newSpent, s.encDailyBudget));
-        ebool live = FHE.and(FHE.not(s.encFrozen), FHE.not(s.encSoftPaused));
-        ebool ok = FHE.and(live, FHE.and(withinTx, withinDay));
-
-        // Hard: amount above L_tx -> latch until Passkey. Soft: within L_tx but over L_day -> latch for this epoch.
-        s.encFrozen = _keep(FHE.or(s.encFrozen, FHE.not(withinTx)));
-        s.encSoftPaused = _keep(FHE.or(s.encSoftPaused, FHE.and(withinTx, FHE.not(withinDay))));
-        // Counts the AUTHORIZED amount (fails closed if the shared treasury is short).
-        s.encSpentInWindow = _keep(FHE.select(ok, newSpent, s.encSpentInWindow));
-
-        euint64 aReq = FHE.select(ok, amt, FHE.asEuint64(0));
-        FHE.allowTransient(aReq, address(TOKEN));
-        transferred = TOKEN.confidentialTransfer(recipient, aReq);
+    function adminChallenge(bytes4 selector, bytes32 paramsHash) public view returns (bytes32) {
+        return keccak256(abi.encode(ADMIN_DOMAIN, block.chainid, address(this), selector, adminNonce, paramsHash));
     }
 
-    function _callGate(
-        Session storage s,
-        bytes32 k,
-        SpendIntent calldata intent,
-        bytes calldata vendorProof
-    ) private view returns (bool) {
-        // Make sure a failure is attributable to the gate, not to a caller-starved gas budget.
-        if (gasleft() < (GATE_GAS * 64) / 63 + 5_000) revert InsufficientGasForGate();
-        (bool ok, bytes memory ret) = s.vendorGate.staticcall{gas: GATE_GAS}(
-            abi.encodeCall(
-                IVendorGate.verifyVendor,
-                (k, intent.recipient, intent.catId, s.vendorPolicyRoot, vendorProof)
-            )
-        );
-        if (!ok || ret.length != 32) return false;
-        return abi.decode(ret, (uint256)) == 1;
-    }
-
-    function _rollEpochIfDue(bytes32 k, Session storage s) private {
-        uint256 start = s.windowStart;
-        if (block.timestamp < start + EPOCH_DURATION) return;
-        uint256 elapsedEpochs = (block.timestamp - start) / EPOCH_DURATION;
-        s.windowStart = uint64(start + elapsedEpochs * EPOCH_DURATION);
-        s.encSpentInWindow = _keep(FHE.asEuint64(0));
-        s.encSoftPaused = _keep(FHE.asEbool(false));
-        // encFrozen is intentionally NOT cleared: only a Passkey unfreeze clears a hard violation.
-        emit EpochRolled(k, s.windowStart);
-    }
-
-    // ================================================================ ACL helpers
-    function _keep(euint64 v) private returns (euint64) {
-        FHE.allowThis(v);
-        FHE.allow(v, OWNER_VIEWER);
-        return v;
-    }
-
-    function _keep(ebool v) private returns (ebool) {
-        FHE.allowThis(v);
-        FHE.allow(v, OWNER_VIEWER);
-        return v;
-    }
-
-    // ================================================================ views
-    /// @notice Ciphertext handle ids only. Decryptable by ownerViewer alone.
     function getPolicyHandles(bytes32 k)
         external
         view
@@ -357,7 +234,6 @@ contract KerbVault is ZamaBscConfig, ReentrancyGuard {
         );
     }
 
-    /// @notice Public plaintext metadata of compartment `k`.
     function getSession(bytes32 k)
         external
         view
@@ -389,5 +265,65 @@ contract KerbVault is ZamaBscConfig, ReentrancyGuard {
 
     function totalDepositedHandle() external view returns (bytes32) {
         return euint64.unwrap(_encTotalDeposited);
+    }
+
+    function _requirePasskey(bytes4 selector, bytes32 paramsHash, IPasskeyVerifier.PasskeyProof calldata auth) private {
+        bytes32 challenge = adminChallenge(selector, paramsHash);
+        if (!PASSKEY_VERIFIER.verify(challenge, auth, passkeyX, passkeyY)) revert PasskeyInvalid();
+        unchecked {
+            ++adminNonce;
+        }
+    }
+
+    function _settle(Session storage s, address recipient, euint64 amt) private returns (euint64 transferred) {
+        ebool withinTx = FHE.le(amt, s.encMaxPerTx);
+        (ebool addOk, euint64 newSpent) = FHESafeMath.tryAdd(s.encSpentInWindow, amt);
+        ebool withinDay = FHE.and(addOk, FHE.le(newSpent, s.encDailyBudget));
+        ebool live = FHE.and(FHE.not(s.encFrozen), FHE.not(s.encSoftPaused));
+        ebool ok = FHE.and(live, FHE.and(withinTx, withinDay));
+
+        s.encFrozen = _keep(FHE.or(s.encFrozen, FHE.not(withinTx)));
+        s.encSoftPaused = _keep(FHE.or(s.encSoftPaused, FHE.and(withinTx, FHE.not(withinDay))));
+        s.encSpentInWindow = _keep(FHE.select(ok, newSpent, s.encSpentInWindow));
+
+        euint64 aReq = FHE.select(ok, amt, FHE.asEuint64(0));
+        FHE.allowTransient(aReq, address(TOKEN));
+        transferred = TOKEN.confidentialTransfer(recipient, aReq);
+    }
+
+    function _callGate(
+        Session storage s,
+        bytes32 k,
+        SpendIntent calldata intent,
+        bytes calldata vendorProof
+    ) private view returns (bool) {
+        if (gasleft() < (GATE_GAS * 64) / 63 + 5_000) revert InsufficientGasForGate();
+        (bool ok, bytes memory ret) = s.vendorGate.staticcall{gas: GATE_GAS}(
+            abi.encodeCall(IVendorGate.verifyVendor, (k, intent.recipient, intent.catId, s.vendorPolicyRoot, vendorProof))
+        );
+        if (!ok || ret.length != 32) return false;
+        return abi.decode(ret, (uint256)) == 1;
+    }
+
+    function _rollEpochIfDue(bytes32 k, Session storage s) private {
+        uint256 start = s.windowStart;
+        if (block.timestamp < start + EPOCH_DURATION) return;
+        uint256 elapsedEpochs = (block.timestamp - start) / EPOCH_DURATION;
+        s.windowStart = uint64(start + elapsedEpochs * EPOCH_DURATION);
+        s.encSpentInWindow = _keep(FHE.asEuint64(0));
+        s.encSoftPaused = _keep(FHE.asEbool(false));
+        emit EpochRolled(k, s.windowStart);
+    }
+
+    function _keep(euint64 v) private returns (euint64) {
+        FHE.allowThis(v);
+        FHE.allow(v, OWNER_VIEWER);
+        return v;
+    }
+
+    function _keep(ebool v) private returns (ebool) {
+        FHE.allowThis(v);
+        FHE.allow(v, OWNER_VIEWER);
+        return v;
     }
 }
