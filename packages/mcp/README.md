@@ -20,7 +20,7 @@ What the LLM never receives, even on errors: per-tx cap, daily budget, spent cou
 
 ## Setup (about 5 minutes once the vault is deployed)
 
-1. `npm install` in the repo root (Node 22.18+ runs the TypeScript sources directly).
+1. `npm install` in the repo root (Node >=22.23.4, matching `engines` in the root `package.json`; it runs the TypeScript sources directly).
 2. Create a vendor book outside the repo, e.g. `~/.kerb/vendors.json`:
    ```json
    [{ "recipient": "0xMerchant...", "catId": 1, "salt": "0x<32 random bytes>" }]

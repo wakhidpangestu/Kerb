@@ -8,6 +8,7 @@
     "clean": "rimraf ./artifacts ./cache ./coverage ./dist",
     "export-abi": "node scripts/export-abi.ts",
     "mcp": "node packages/mcp/src/main.ts",
+    "api": "node --env-file-if-exists=.env packages/api/src/main.ts",
     "probe": "node scripts/probe-testnet.ts",
     "deploy:testnet": "node scripts/deploy-bsc-testnet.ts",
     "demo:testnet": "node scripts/demo-unprotected-vs-kerb.ts",

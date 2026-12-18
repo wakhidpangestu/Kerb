@@ -31,7 +31,7 @@ TypeScript runs directly on Node ≥ 22.23 (type stripping), imports use explici
 | Client / dashboard | `web/` | Vite 8 + React 19 + Tailwind 4 + Lucide. **Read-only proof viewer** of the chain 97 run (reads `deployments/*.json`, `docs/TESTNET_BENCHMARKS.md`). No wallet, no admin actions. |
 | Middleware / MCP | `packages/mcp` (`kerb-mcp`) | stdio MCP server, 2 tools: `kerb_spend_b402`, `kerb_status`. Strict Zod outputs. |
 | | `packages/adapter` (`@kerb/bnb-adapter`) | Agent SDK: b402 pay flow (`agent.ts`, `b402.ts`), `urlGuard.ts`, `priceGuard.ts`, `nonceQueue.ts`, `vendorBook.ts` (salts), `store.ts`, Zama encrypt (`crypto.ts`), generated ABIs in `src/abi/`. |
-| | `packages/api` (`@kerb/api`) | Owner self-hosted watcher: decrypts frozen/paused flags, escalations, SSE. Holds the owner-viewer key. Never runs in the agent process. No npm script; exercised by `test/12-integration.test.ts`. |
+| | `packages/api` (`@kerb/api`) | Owner self-hosted watcher: decrypts frozen/paused flags, escalations, SSE. Holds the owner-viewer key. Never runs in the agent process. Entry `src/main.ts` (`npm run api`); logic tested in `test/12-integration.test.ts`. |
 | On-chain | `contracts/KerbVault.sol` | Vault: encrypted `euint64` per-tx cap, daily budget, spent counter; `ebool` frozen/softPaused latches; ERC-7984 `confidentialTransfer`. |
 | | `contracts/gates/SaltedVendorGate.sol` | O(1) allowlist of `keccak256(abi.encode(k, recipient, catId, salt))` commitments per `policyRoot`. |
 | | `contracts/auth/RIP7212PasskeyVerifier.sol` | OZ `WebAuthn.verify` + rpIdHash + `"origin":"…"` field check. |
@@ -77,6 +77,7 @@ npx hardhat test nodejs --grep "price guard"                # filter by test nam
 npx hardhat test nodejs --no-compile test/04-passkey.test.ts  # skip recompile when contracts unchanged
 node scripts/export-abi.ts && git diff --exit-code packages/adapter/src/abi   # ABI drift check (CI step)
 npm run mcp                              # start kerb-mcp on stdio (needs agent env, see packages/mcp/README.md)
+npm run api                              # owner watcher on 127.0.0.1:API_PORT (default 8787); loads .env, read-only
 cd web && npm install && npm run dev     # proof viewer at http://localhost:5173 (strictPort)
 cd web && npm run build                  # web typecheck (tsc --noEmit) + vite build
 ```

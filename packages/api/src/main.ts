@@ -1,0 +1,90 @@
+#!/usr/bin/env node
+/**
+ * Owner-side entry point for KerbApi (self-hosted watcher). Wiring only: all behaviour lives in server.ts.
+ * Run it on the owner's machine, never in the agent's process or sandbox.
+ * Never logs a value read from the environment; only the listen address and derived addresses.
+ */
+import { ZamaSDK, memoryStorage } from '@zama-fhe/sdk';
+import { bscTestnet as zamaBscTestnet, type FheChain } from '@zama-fhe/sdk/chains';
+import { node } from '@zama-fhe/sdk/node';
+import { createConfig } from '@zama-fhe/sdk/viem';
+import { createPublicClient, createWalletClient, getAddress, http, type Address, type Hex } from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
+import { bscTestnet } from 'viem/chains';
+
+import { zamaDecryptor, type Decryptor, type ZamaSdkLike } from '../../adapter/src/crypto.ts';
+import { KerbApi } from './server.ts';
+
+// Zama ACL and cUSDCMock on BSC Testnet (same constants as scripts/lib/live.ts).
+const ACL = '0x9Adac873Ae2f737AF011f0778305Cff0B220ac36' as Address;
+const DEFAULT_CUSDC = '0xbD875FBC6048461f703691793049Da082CeF9e78' as Address;
+
+// The owner API never needs agent, deployer or merchant keys. Drop them if a shared .env carried them in.
+for (const k of ['AGENT_PRIVATE_KEY', 'DEPLOYER_PRIVATE_KEY', 'MERCHANT_PRIVATE_KEY']) delete process.env[k];
+
+function need(name: string): string {
+  const v = process.env[name];
+  if (!v) throw new Error(`missing env ${name}`);
+  return v;
+}
+
+const rpc = process.env.BSC_TESTNET_RPC_URL || zamaBscTestnet.network;
+const publicClient = createPublicClient({ chain: bscTestnet, transport: http(rpc) });
+const vault = getAddress(need('KERB_VAULT_ADDRESS'));
+const port = Number(process.env.API_PORT ?? 8787);
+if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('API_PORT must be an integer port');
+
+// Optional owner decryptor: without OWNER_VIEWER_PRIVATE_KEY the API serves public trace data only.
+let ownerDecryptor: Decryptor | undefined;
+let sdk: ZamaSDK | undefined;
+const ownerKey = process.env.OWNER_VIEWER_PRIVATE_KEY;
+if (ownerKey) {
+  if (!/^0x[0-9a-fA-F]{64}$/.test(ownerKey)) throw new Error('malformed OWNER_VIEWER_PRIVATE_KEY (value not shown)');
+  const walletClient = createWalletClient({
+    account: privateKeyToAccount(ownerKey as Hex),
+    chain: bscTestnet,
+    transport: http(rpc),
+  });
+  const chain = {
+    ...zamaBscTestnet,
+    network: rpc,
+    ...(process.env.ZAMA_RELAYER_API_KEY
+      ? { auth: { __type: 'ApiKeyHeader' as const, value: process.env.ZAMA_RELAYER_API_KEY } }
+      : {}),
+  } as const satisfies FheChain;
+  sdk = new ZamaSDK(
+    createConfig({
+      chains: [chain],
+      publicClient,
+      walletClient,
+      storage: memoryStorage,
+      relayers: { [chain.id]: node() },
+    }),
+  );
+  ownerDecryptor = zamaDecryptor(sdk as unknown as ZamaSdkLike);
+}
+
+const api = new KerbApi({
+  publicClient: publicClient as never,
+  vault,
+  token: getAddress(process.env.CUSDC_ADDRESS || DEFAULT_CUSDC),
+  acl: ACL,
+  ...(ownerDecryptor ? { ownerDecryptor } : {}),
+  ...(process.env.OWNER_API_TOKEN ? { ownerApiToken: process.env.OWNER_API_TOKEN } : {}),
+  ...(process.env.ESCALATION_WEBHOOK_URL ? { webhookUrl: process.env.ESCALATION_WEBHOOK_URL } : {}),
+  // Trace starts at the current block: public RPCs refuse log queries over the whole history.
+  fromBlock: await publicClient.getBlockNumber(),
+});
+
+const addr = await api.listen(port);
+console.error(
+  `[kerb-api] listening on ${addr} (owner decrypt: ${ownerDecryptor ? 'on' : 'off'}, owner token: ${process.env.OWNER_API_TOKEN ? 'set' : 'unset'})`,
+);
+
+const stop = () => {
+  void api.close();
+  sdk?.terminate();
+  process.exit(0);
+};
+process.on('SIGTERM', stop);
+process.on('SIGINT', stop);
