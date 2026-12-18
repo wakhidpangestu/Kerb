@@ -189,29 +189,19 @@ function CodeLine({ line, lang }: { line: string; lang: string }) {
   );
 }
 
-// --- brand: compact monogram + wordmark
-export function Logo() {
+// --- brand: the official Kerb mark (web/public/kerb-logo-*.webp) + wordmark
+export function Logo({ size = 28 }: { size?: number }) {
   return (
-    <span className="inline-flex items-center gap-2">
-      <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden>
-        <defs>
-          <linearGradient id="kerb-plate" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#2a2e38" />
-            <stop offset="1" stopColor="#0f1115" />
-          </linearGradient>
-        </defs>
-        <rect x="0.5" y="0.5" width="25" height="25" rx="7" fill="url(#kerb-plate)" />
-        <rect x="0.5" y="0.5" width="25" height="25" rx="7" fill="none" stroke="rgb(255 255 255 / 0.14)" />
-        {/* a kerb profile: vertical stem, stepped edge */}
-        <path
-          d="M8 6.5v13M8 13.5h4.5l5.5-7M12.5 13.5l5.5 6"
-          stroke="#f1f3f6"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          fill="none"
-        />
-      </svg>
+    <span className="inline-flex items-center gap-2.5">
+      <img
+        src="/kerb-logo-128.webp"
+        srcSet="/kerb-logo-128.webp 1x, /kerb-logo-256.webp 2x, /kerb-logo-512.webp 4x"
+        width={size}
+        height={size}
+        alt=""
+        decoding="async"
+        className="shrink-0 rounded-[7px] shadow-[0_1px_2px_rgb(12_14_18/0.25)]"
+      />
       <span className="text-[17px] font-semibold tracking-[-0.03em] text-ink">Kerb</span>
     </span>
   );
