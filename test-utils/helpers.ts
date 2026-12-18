@@ -97,6 +97,21 @@ export async function setup() {
   const publicClient = await viem.getPublicClient();
   const pk = newPasskey();
 
+  // The plugin's user-decrypt permit starts at (wall clock - 3 s) by default and the cleartext KMS verifier
+  // rejects a start after the latest block's timestamp. On a slow machine the mock chain's latest block can lag
+  // the wall clock by more than 3 s (seen on Windows), so start the permit no later than chain time.
+  for (const name of ['decryptUint64', 'decryptBool'] as const) {
+    const orig = fhevm.helpers[name].bind(fhevm.helpers) as (args: Record<string, unknown>) => Promise<unknown>;
+    (fhevm.helpers as unknown as Record<string, unknown>)[name] = async (args: Record<string, unknown>) => {
+      if (args.options) return orig(args);
+      // start <= both clocks (the plugin also rejects a start after the wall clock), and a window long
+      // enough to cover tests that move chain time forward by days.
+      const chain = Number((await publicClient.getBlock()).timestamp);
+      const startTimestamp = Math.min(chain, Math.floor(Date.now() / 1000)) - 3;
+      return orig({ ...args, options: { validity: { startTimestamp, durationDays: 365 } } });
+    };
+  }
+
   const token = await viem.deployContract('MockConfidentialUSDC');
   const verifier = await viem.deployContract('RIP7212PasskeyVerifier', [toHex(sha256(RP_ID)), ORIGIN]);
   const vault = await viem.deployContract('KerbVault', [
