@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, describe, it } from 'node:test';
+
+import type { Address, Hex } from 'viem';
+
+import { HttpEscalationSink } from '../packages/adapter/src/escalation.ts';
+import { KerbApi } from '../packages/api/src/server.ts';
+
+const K = `0x${'11'.repeat(32)}` as Hex;
+const TX = `0x${'ab'.repeat(32)}` as Hex;
+const ZERO = '0x0000000000000000000000000000000000000001' as Address;
+const open: KerbApi[] = [];
+after(async () => {
+  for (const a of open) await a.close();
+});
+
+async function api(opts: { escalationFile?: string } = {}) {
+  const a = new KerbApi({
+    publicClient: { getBlockNumber: async () => 0n, getContractEvents: async () => [] } as never,
+    vault: ZERO,
+    token: ZERO,
+    acl: ZERO,
+    ownerApiToken: 'owner-tok',
+    adapterApiToken: 'adapter-tok',
+    pollMs: 60_000,
+    ...opts,
+  });
+  await a.loadEscalations();
+  const base = await a.listen(0);
+  open.push(a);
+  return { a, base };
+}
+
+void describe('escalation path: adapter sink -> owner API', function () {
+  void it('a sink with the adapter token lands an escalation the owner can read', async function () {
+    const { a, base } = await api();
+    await new HttpEscalationSink({ apiUrl: base, token: 'adapter-tok' }).notify({ reqId: 'r-1', compartment: K, reason: 'PRICE_GUARD_ABOVE_MAX' });
+    assert.equal(a.escalations.length, 1);
+    assert.equal(a.escalations[0]!.reason, 'PRICE_GUARD_ABOVE_MAX');
+    const res = await fetch(`${base}/api/escalations`, { headers: { authorization: 'Bearer owner-tok' } });
+    const list = (await res.json()) as { reason: string; reqId: string }[];
+    assert.equal(list[0]!.reqId, 'r-1');
+    assert.equal((await fetch(`${base}/api/escalations`)).status, 401);
+  });
+
+  void it('wrong token: the sink throws and nothing is stored', async function () {
+    const { a, base } = await api();
+    await assert.rejects(new HttpEscalationSink({ apiUrl: base, token: 'owner-tok' }).notify({ reqId: 'r-2', compartment: K, reason: 'UNKNOWN_VENDOR' }), /HTTP 401/);
+    assert.equal(a.escalations.length, 0);
+  });
+
+  void it('the body carries only compartment, reason, reqId and txHash', async function () {
+    let body = '';
+    let auth = '';
+    const fake = (async (_u: string, init: RequestInit) => {
+      body = String(init.body);
+      auth = String((init.headers as Record<string, string>).authorization);
+      return new Response('{}', { status: 202 });
+    }) as unknown as typeof fetch;
+    await new HttpEscalationSink({ apiUrl: 'http://127.0.0.1:1', token: 't', fetchImpl: fake }).notify({ reqId: 'r', compartment: K, reason: 'NOT_SETTLED', txHash: TX });
+    assert.deepEqual(Object.keys(JSON.parse(body) as object).sort(), ['compartment', 'reason', 'reqId', 'txHash']);
+    assert.equal(auth, 'Bearer t');
+  });
+
+  void it('rejects non-http URLs, URL credentials and an empty token', function () {
+    assert.throws(() => new HttpEscalationSink({ apiUrl: 'file:///etc/passwd', token: 't' }));
+    assert.throws(() => new HttpEscalationSink({ apiUrl: 'http://u:p@127.0.0.1:8787', token: 't' }));
+    assert.throws(() => new HttpEscalationSink({ apiUrl: 'http://127.0.0.1:8787', token: '' }));
+  });
+
+  void it('duplicates by reqId+reason are dropped; escalations survive an API restart', async function () {
+    const file = join(await mkdtemp(join(tmpdir(), 'kerb-esc-')), 'esc.json');
+    const first = await api({ escalationFile: file });
+    const sink = new HttpEscalationSink({ apiUrl: first.base, token: 'adapter-tok' });
+    await sink.notify({ reqId: 'r-3', compartment: K, reason: 'TX_UNCONFIRMED', txHash: TX });
+    await sink.notify({ reqId: 'r-3', compartment: K, reason: 'TX_UNCONFIRMED', txHash: TX });
+    assert.equal(first.a.escalations.length, 1);
+    assert.doesNotMatch(await readFile(file, 'utf8'), /tok/);
+    const second = await api({ escalationFile: file });
+    assert.equal(second.a.escalations.length, 1);
+    assert.equal(second.a.escalations[0]!.txHash, TX);
+  });
+});

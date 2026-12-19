@@ -71,14 +71,17 @@ const api = new KerbApi({
   acl: ACL,
   ...(ownerDecryptor ? { ownerDecryptor } : {}),
   ...(process.env.OWNER_API_TOKEN ? { ownerApiToken: process.env.OWNER_API_TOKEN } : {}),
+  ...(process.env.KERB_ADAPTER_API_TOKEN ? { adapterApiToken: process.env.KERB_ADAPTER_API_TOKEN } : {}),
+  escalationFile: process.env.KERB_API_STORE_FILE || '.kerb/api-escalations.json',
   ...(process.env.ESCALATION_WEBHOOK_URL ? { webhookUrl: process.env.ESCALATION_WEBHOOK_URL } : {}),
   // Trace starts at the current block: public RPCs refuse log queries over the whole history.
   fromBlock: await publicClient.getBlockNumber(),
 });
 
+const restored = await api.loadEscalations();
 const addr = await api.listen(port);
 console.error(
-  `[kerb-api] listening on ${addr} (owner decrypt: ${ownerDecryptor ? 'on' : 'off'}, owner token: ${process.env.OWNER_API_TOKEN ? 'set' : 'unset'})`,
+  `[kerb-api] listening on ${addr} (owner decrypt: ${ownerDecryptor ? 'on' : 'off'}, owner token: ${process.env.OWNER_API_TOKEN ? 'set' : 'unset'}, adapter token: ${process.env.KERB_ADAPTER_API_TOKEN ? 'set' : 'unset'}, restored escalations: ${restored})`,
 );
 
 const stop = () => {

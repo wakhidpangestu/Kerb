@@ -1,5 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 
 import { getAddress, type Address, type Hex, type PublicClient } from 'viem';
 
@@ -55,6 +57,8 @@ export interface KerbApiOptions {
   fetchImpl?: typeof fetch;
   fromBlock?: bigint;
   pollMs?: number;
+  /** Optional JSON file that keeps escalations across restarts (no secrets: ids, reasons, tx hashes only). */
+  escalationFile?: string;
 }
 
 const POLICY_KEYS = ['maxPerTx', 'dailyBudget', 'spentInWindow', 'frozen', 'softPaused'] as const;
@@ -127,10 +131,41 @@ export class KerbApi {
     if (frozen || soft) await this.addEscalation({ compartment: k, reason: frozen ? 'FROZEN' : 'SOFT_PAUSED', txHash });
   }
 
+  /** Load escalations persisted by an earlier run. Missing file = empty list. */
+  async loadEscalations(): Promise<number> {
+    if (!this.o.escalationFile) return 0;
+    let raw: string;
+    try {
+      raw = await readFile(this.o.escalationFile, 'utf8');
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return 0;
+      throw e;
+    }
+    const list = JSON.parse(raw) as unknown;
+    if (!Array.isArray(list)) throw new Error('escalation file is not a JSON array');
+    for (const x of list as Escalation[]) {
+      if (typeof x?.id !== 'string' || typeof x.reason !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(String(x.compartment))) continue;
+      this.escalations.push(x);
+    }
+    return this.escalations.length;
+  }
+
+  private async persistEscalations() {
+    const file = this.o.escalationFile;
+    if (!file) return;
+    await mkdir(dirname(file), { recursive: true });
+    const tmp = `${file}.tmp`;
+    await writeFile(tmp, JSON.stringify(this.escalations.slice(-1000), null, 2), { mode: 0o600 });
+    await rename(tmp, file);
+  }
+
   async addEscalation(e: Omit<Escalation, 'id' | 'at'>) {
     if (this.escalations.some((x) => x.txHash && x.txHash === e.txHash && x.reason === e.reason)) return;
+    if (e.reqId && this.escalations.some((x) => x.reqId === e.reqId && x.reason === e.reason)) return;
     const full: Escalation = { id: randomUUID(), at: new Date().toISOString(), ...e };
     this.escalations.push(full);
+    if (this.escalations.length > 1000) this.escalations.shift();
+    await this.persistEscalations().catch(() => undefined);
     if (this.o.webhookUrl) {
       await (this.o.fetchImpl ?? fetch)(this.o.webhookUrl, {
         method: 'POST',

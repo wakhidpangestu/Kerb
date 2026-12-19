@@ -15,6 +15,7 @@ import { bscTestnet } from 'viem/chains';
 
 import { KerbAgent } from '../../adapter/src/agent.ts';
 import { zamaEncryptor, type ZamaSdkLike } from '../../adapter/src/crypto.ts';
+import { HttpEscalationSink } from '../../adapter/src/escalation.ts';
 import { PriceGuard } from '../../adapter/src/priceGuard.ts';
 import { JsonStore } from '../../adapter/src/store.ts';
 import { VendorBook } from '../../adapter/src/vendorBook.ts';
@@ -42,6 +43,13 @@ const chain = {
 } as const satisfies FheChain;
 const sdk = new ZamaSDK(createConfig({ chains: [chain], publicClient, walletClient, storage: memoryStorage, relayers: { [chain.id]: node() } }));
 
+// Optional: forward APPROVAL_NEEDED escalations to the owner's self-hosted API (packages/api).
+// Both or neither must be set; a half-configured sink is a config error, not a silent no-op.
+const apiUrl = process.env.KERB_API_URL;
+const adapterToken = process.env.KERB_ADAPTER_API_TOKEN;
+if (Boolean(apiUrl) !== Boolean(adapterToken)) throw new Error('set both KERB_API_URL and KERB_ADAPTER_API_TOKEN, or neither');
+const escalation = apiUrl && adapterToken ? new HttpEscalationSink({ apiUrl, token: adapterToken }) : undefined;
+
 const store = await JsonStore.open(process.env.KERB_STORE_FILE ?? '.kerb/adapter-store.json');
 const agent = new KerbAgent({
   vault: need('KERB_VAULT_ADDRESS') as Address,
@@ -57,6 +65,7 @@ const agent = new KerbAgent({
   }),
   // Demo only: lets the agent reach a merchant on 127.0.0.1. Never set for a real deployment.
   allowPrivateHosts: process.env.KERB_ALLOW_PRIVATE_HOSTS === '1',
+  ...(escalation ? { escalation } : {}),
   log: (m, d) => console.error(`[kerb-mcp] ${m}`, d instanceof Error ? d.message : ''),
 });
 

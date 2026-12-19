@@ -39,7 +39,9 @@ What the LLM never receives, even on errors: per-tx cap, daily budget, spent cou
            "KERB_COMPARTMENT": "0x<bytes32 compartment id>",
            "KERB_VENDOR_BOOK": "/absolute/path/to/.kerb/vendors.json",
            "KERB_MAX_PRICE_JUMP_BPS": "2500",
-           "BSC_TESTNET_RPC_URL": "https://bsc-testnet.bnbchain.org"
+           "BSC_TESTNET_RPC_URL": "https://bsc-testnet.bnbchain.org",
+           "KERB_API_URL": "http://127.0.0.1:8787",
+           "KERB_ADAPTER_API_TOKEN": "<same value as packages/api; optional>"
          }
        }
      }
@@ -56,4 +58,7 @@ The agent key and vendor salts live in the kerb-mcp process. The LLM sees neithe
 `src/main.ts` reads only `AGENT_PRIVATE_KEY`. At startup it deletes `OWNER_VIEWER_PRIVATE_KEY`, `OWNER_PRIVATE_KEY`, `DEPLOYER_PRIVATE_KEY`, `MERCHANT_PRIVATE_KEY` and `OWNER_API_TOKEN` from its environment, and it builds no Decryptor, so it cannot decrypt any policy handle (the agent address also holds no ACL). A unit test checks the source for this.
 
 ## Owner watcher / API
+
+**Escalations.** With `KERB_API_URL` and `KERB_ADAPTER_API_TOKEN` set (both or neither), every `APPROVAL_NEEDED` outcome (price guard, unknown vendor, wrong chain, unconfirmed tx, merchant refusal after payment) is POSTed to the owner API as `{compartment, reason, reqId, txHash?}`. Run `npm run api` with the same `KERB_ADAPTER_API_TOKEN`; the owner reads them at `GET /api/escalations` (owner token). They persist in `KERB_API_STORE_FILE`. A failed POST is logged to stderr and does not change the tool output.
+
 `packages/api` (decrypt of frozen/paused flags, escalations, SSE) needs the owner-viewer key and decrypt permit. It is an **owner self-hosted service**: run it on the owner's machine, never in the agent's process or sandbox, and never expose it without `OWNER_API_TOKEN`.
