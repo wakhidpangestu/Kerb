@@ -52,6 +52,15 @@ const escalation = cfg.escalation ? new HttpEscalationSink(cfg.escalation) : und
 // Optional: BEP-414 paymaster sponsors the agent's spend gas (the URL may hold the sponsor key: never logged).
 const paymaster = cfg.paymasterUrl ? new Bep414Paymaster({ rpcUrl: cfg.paymasterUrl }) : undefined;
 
+// Optional: ConfidentialKerbGateway escrow (kerb_open_escrow). Its compartment must have agentSigner = gateway.
+const escrowGateway = process.env.KERB_ESCROW_GATEWAY;
+const escrowCompartment = process.env.KERB_ESCROW_COMPARTMENT;
+if (Boolean(escrowGateway) !== Boolean(escrowCompartment)) throw new Error('set both KERB_ESCROW_GATEWAY and KERB_ESCROW_COMPARTMENT, or neither');
+const escrowTtl = Number(process.env.KERB_ESCROW_TTL_SEC ?? 3600);
+if (!Number.isInteger(escrowTtl) || escrowTtl < 1 || escrowTtl > 7 * 86400) throw new Error('KERB_ESCROW_TTL_SEC must be 1..604800');
+if (escrowGateway && !/^0x[0-9a-fA-F]{40}$/.test(escrowGateway)) throw new Error('KERB_ESCROW_GATEWAY must be an address');
+if (escrowCompartment && !/^0x[0-9a-fA-F]{64}$/.test(escrowCompartment)) throw new Error('KERB_ESCROW_COMPARTMENT must be bytes32');
+
 const store = await JsonStore.open(process.env.KERB_STORE_FILE ?? '.kerb/adapter-store.json');
 const agent = new KerbAgent({
   vault: need('KERB_VAULT_ADDRESS') as Address,
@@ -69,6 +78,7 @@ const agent = new KerbAgent({
   allowPrivateHosts: cfg.allowPrivateHosts,
   ...(escalation ? { escalation } : {}),
   ...(paymaster ? { paymaster, sponsorOnly: cfg.sponsorOnly } : {}),
+  ...(escrowGateway && escrowCompartment ? { escrow: { gateway: escrowGateway as Address, compartment: escrowCompartment as Hex, ttlSec: escrowTtl } } : {}),
   log: (m, d) => console.error(`[kerb-mcp] ${m}`, d instanceof Error ? d.message : ''),
 });
 
@@ -76,6 +86,7 @@ const server = createKerbMcpServer({
   compartment: need('KERB_COMPARTMENT') as Hex,
   payB402: (u, p, m) => agent.payB402(u, p, m),
   status: () => agent.status(),
+  ...(agent.hasEscrow ? { openEscrowB402: (u: string, p: Hex, m: bigint) => agent.openEscrowB402(u, p, m) } : {}),
 });
 await server.connect(new StdioServerTransport());
 

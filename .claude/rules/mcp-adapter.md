@@ -9,7 +9,8 @@ paths:
 Reference: `packages/mcp/README.md` (tool contract, trust boundary), `docs/AUDIT_SELF_REVIEW.md` §1–2.
 
 ## kerb-mcp (`packages/mcp`) is the only surface the LLM sees
-- Exactly 2 tools: `kerb_spend_b402`, `kerb_status`. `kerb_open_escrow` is ROADMAP and must not be registered.
+- 2 tools by default: `kerb_spend_b402`, `kerb_status`. `kerb_open_escrow` is registered only when the backend has an
+  escrow gateway (`KERB_ESCROW_GATEWAY`); it uses the spend output schema. No other tool without updating `test/11`.
 - Outputs are `.strict()` Zod objects: spend → `{status: SETTLED|APPROVAL_NEEDED|DEFERRED, txHash?, reqId?, resource?}`,
   status → `{active, cooldownSec, nextNonce}`. Never add caps, budgets, spent, flags, vendor lists, salts, keys,
   reasons or error messages. Every handler catches and returns a fixed safe value (`DEFERRED` / inactive).

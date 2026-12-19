@@ -15,6 +15,7 @@ import {
   type WalletClient,
 } from 'viem';
 
+import { ConfidentialKerbGatewayAbi } from './abi/ConfidentialKerbGateway.ts';
 import { KerbVaultAbi } from './abi/KerbVault.ts';
 import { HEADER_INVOICE, HEADER_TX, invoiceHash, parseInvoice, type Invoice } from './b402.ts';
 import type { Encryptor } from './crypto.ts';
@@ -65,6 +66,8 @@ export interface KerbAgentOptions {
   paymaster?: Bep414Paymaster;
   /** With a paymaster: refuse (DEFERRED) instead of paying gas from the agent key when the tx is not sponsorable. */
   sponsorOnly?: boolean;
+  /** Optional ConfidentialKerbGateway for pay-on-delivery escrow (kerb_open_escrow). Its compartment's agentSigner is the gateway. */
+  escrow?: { gateway: Address; compartment: Hex; ttlSec: number };
   log?: (msg: string, detail?: unknown) => void;
 }
 
@@ -75,7 +78,11 @@ const queue = new SerialQueue();
  * It never reads or returns L_tx, L_day, S_k, frozen/softPaused, salts, or the vendor list.
  */
 export class KerbAgent {
-  private readonly o: Required<Omit<KerbAgentOptions, 'escalation' | 'paymaster'>> & { escalation?: EscalationSink; paymaster?: Bep414Paymaster };
+  private readonly o: Required<Omit<KerbAgentOptions, 'escalation' | 'paymaster' | 'escrow'>> & {
+    escalation?: EscalationSink;
+    paymaster?: Bep414Paymaster;
+    escrow?: KerbAgentOptions['escrow'];
+  };
 
   constructor(opts: KerbAgentOptions) {
     this.o = {
@@ -89,6 +96,10 @@ export class KerbAgent {
       log: () => undefined,
       ...opts,
     } as KerbAgent['o'];
+  }
+
+  get hasEscrow(): boolean {
+    return this.o.escrow !== undefined;
   }
 
   get account(): Address {
@@ -204,14 +215,30 @@ export class KerbAgent {
    * to the human as APPROVAL_NEEDED with the txHash.
    */
   async payB402(url: string, purposeHash: Hex, maxExpectedPrice: bigint): Promise<SpendOutcome> {
+    return this.flow(url, purposeHash, maxExpectedPrice, 'direct');
+  }
+
+  /**
+   * Pay-on-delivery variant used by kerb_open_escrow: the single payment goes into ConfidentialKerbGateway escrow
+   * (compartment `escrow.compartment`), the merchant verifies the escrow, and the agent releases it only after the
+   * resource arrived (HTTP 200). Without delivery the escrow stays open: refundable to the vault after its TTL, or
+   * released/refunded early by the owner's Passkey. Same guards and the same one-attempt rule as payB402.
+   */
+  async openEscrowB402(url: string, purposeHash: Hex, maxExpectedPrice: bigint): Promise<SpendOutcome> {
+    if (!this.o.escrow) return { status: 'DEFERRED' };
+    return this.flow(url, purposeHash, maxExpectedPrice, 'escrow');
+  }
+
+  private async flow(url: string, purposeHash: Hex, maxExpectedPrice: bigint, mode: 'direct' | 'escrow'): Promise<SpendOutcome> {
     const reqId = randomUUID();
+    const compartment = mode === 'escrow' ? this.o.escrow!.compartment : this.o.compartment;
     const record = async (status: SpendStatus, extra: { reason?: string; txHash?: Hex; settledHandle?: Hex } = {}) => {
       await this.o.store.addSpend({ reqId, createdAt: new Date().toISOString(), url, purposeHash, status, ...extra });
     };
-    const escalate = async (reason: string, txHash?: Hex) => {
+    const escalate = async (reason: string, txHash?: Hex, resource?: string) => {
       await record('APPROVAL_NEEDED', { reason, ...(txHash ? { txHash } : {}) });
-      await this.o.escalation?.notify({ reqId, compartment: this.o.compartment, reason, ...(txHash ? { txHash } : {}) }).catch((e) => this.o.log('escalation failed', e));
-      return { status: 'APPROVAL_NEEDED' as const, reqId, ...(txHash ? { txHash } : {}) };
+      await this.o.escalation?.notify({ reqId, compartment, reason, ...(txHash ? { txHash } : {}) }).catch((e) => this.o.log('escalation failed', e));
+      return { status: 'APPROVAL_NEEDED' as const, reqId, ...(txHash ? { txHash } : {}), ...(resource !== undefined ? { resource } : {}) };
     };
     const deferred = async (reason: string) => {
       await record('DEFERRED', { reason }).catch(() => undefined);
@@ -240,6 +267,7 @@ export class KerbAgent {
     const verdict = this.o.priceGuard.check(endpoint, price, maxExpectedPrice);
     if (!verdict.ok) return await escalate(`PRICE_GUARD_${verdict.reason}`);
     if (!this.o.vendors.get(inv.recipient, inv.catId)) return await escalate('UNKNOWN_VENDOR');
+    if (mode === 'escrow' && !this.o.vendors.get(this.o.escrow!.gateway, inv.catId)) return await escalate('GATEWAY_NOT_IN_VENDOR_BOOK');
     try {
       if (inv.chainId !== (await this.o.publicClient.getChainId())) return await escalate('WRONG_CHAIN');
     } catch {
@@ -249,31 +277,98 @@ export class KerbAgent {
     // ---- the single payment attempt
     let txHash: Hex;
     let settledHandle: Hex;
+    let escrowId: Hex | undefined;
     try {
-      ({ txHash, settledHandle } = await this.spendOnChain({ recipient: inv.recipient, catId: inv.catId, amount: price, h402: invoiceHash(inv) }));
+      const p = { recipient: inv.recipient, catId: inv.catId, amount: price, h402: invoiceHash(inv) };
+      if (mode === 'escrow') ({ txHash, amountHandle: settledHandle, escrowId } = await this.openEscrowOnChain(p));
+      else ({ txHash, settledHandle } = await this.spendOnChain(p));
     } catch (e) {
       this.o.log('payB402 spend failure', e);
       if (e instanceof KerbAdapterError && e.txHash) {
         // reverted (no money moved, h402 not consumed) or unconfirmed (outcome unknown): never retry automatically
-        return e.code === 'TX_REVERTED' ? await deferred('TX_REVERTED') : await escalate('TX_UNCONFIRMED', e.txHash);
+        if (e.code === 'TX_REVERTED') return await deferred('TX_REVERTED');
+        return await escalate(e.code === 'ESCROW_REJECTED' ? 'ESCROW_REJECTED' : 'TX_UNCONFIRMED', e.txHash);
       }
       return await deferred(e instanceof KerbAdapterError ? e.code : 'SEND_ERROR');
     }
 
     // ---- after payment: one confirmation request, no retry, no second spend
+    let resource: string;
     try {
       const second = await this.o.fetchImpl(endpoint, { redirect: 'manual', headers: { [HEADER_INVOICE]: inv.invoiceId, [HEADER_TX]: txHash } });
-      if (second.status === 200) {
-        this.o.priceGuard.accept(endpoint, price);
-        await this.o.store.setPriceGuard(this.o.priceGuard.snapshot());
-        await record('SETTLED', { txHash, settledHandle });
-        return { status: 'SETTLED', txHash, reqId, resource: await this.clip(second) };
-      }
-      return await escalate('NOT_SETTLED', txHash);
+      if (second.status !== 200) return await escalate(mode === 'escrow' ? 'NOT_DELIVERED' : 'NOT_SETTLED', txHash);
+      resource = await this.clip(second);
     } catch (e) {
       this.o.log('payB402 confirmation failure', e);
-      return await escalate('MERCHANT_UNREACHABLE_AFTER_PAYMENT', txHash);
+      return await escalate(mode === 'escrow' ? 'MERCHANT_UNREACHABLE_ESCROW_OPEN' : 'MERCHANT_UNREACHABLE_AFTER_PAYMENT', txHash);
     }
+    this.o.priceGuard.accept(endpoint, price);
+    await this.o.store.setPriceGuard(this.o.priceGuard.snapshot());
+    if (mode === 'escrow') {
+      // delivery confirmed: release the escrow to the merchant (one attempt; the owner can release otherwise)
+      try {
+        await this.releaseEscrow(escrowId!);
+      } catch (e) {
+        this.o.log('escrow release failure', e);
+        return await escalate('RELEASE_FAILED', txHash, resource);
+      }
+    }
+    await record('SETTLED', { txHash, settledHandle });
+    return { status: 'SETTLED', txHash, reqId, resource };
+  }
+
+  /** Escrow payment: ConfidentialKerbGateway.openEscrow, which calls KerbVault.spend as the compartment's agentSigner. */
+  async openEscrowOnChain(p: { recipient: Address; catId: number; amount: bigint; h402: Hex }): Promise<{ txHash: Hex; amountHandle: Hex; escrowId: Hex }> {
+    const esc = this.o.escrow;
+    if (!esc) throw new KerbAdapterError('NO_ESCROW_GATEWAY');
+    const merchant = this.o.vendors.get(p.recipient, p.catId);
+    const gw = this.o.vendors.get(esc.gateway, p.catId);
+    if (!merchant || !gw) throw new KerbAdapterError('UNKNOWN_VENDOR');
+    return queue.run(this.account, async () => {
+      const sess = (await this.o.publicClient.readContract({ address: this.o.vault, abi: KerbVaultAbi, functionName: 'getSession', args: [esc.compartment] })) as readonly unknown[];
+      const block = await this.o.publicClient.getBlock();
+      // KerbVault.spend runs FHE.fromExternal with msg.sender = gateway, so the input is encrypted for the gateway
+      const enc = await this.o.encryptor.encryptU64(p.amount, this.o.vault, esc.gateway);
+      const req = {
+        k: esc.compartment,
+        merchant: p.recipient,
+        catId: p.catId,
+        h402: p.h402,
+        deadline: block.timestamp + BigInt(this.o.deadlineSec),
+        nonce: sess[6] as bigint,
+        ttl: BigInt(esc.ttlSec),
+      };
+      const salt = (s: Hex) => encodeAbiParameters([{ type: 'bytes32' }], [s]);
+      const wc = this.o.walletClient;
+      const txHash = await wc.writeContract({
+        address: esc.gateway,
+        abi: ConfidentialKerbGatewayAbi,
+        functionName: 'openEscrow',
+        args: [req, enc.handle, enc.inputProof, salt(gw.salt), salt(merchant.salt)],
+        chain: wc.chain,
+        account: wc.account,
+      });
+      const receipt = await this.o.publicClient.waitForTransactionReceipt({ hash: txHash, timeout: this.o.receiptTimeoutMs }).catch(() => undefined);
+      if (!receipt) throw new KerbAdapterError('TX_UNCONFIRMED', txHash);
+      if (receipt.status !== 'success') throw new KerbAdapterError('TX_REVERTED', txHash);
+      const logs = parseEventLogs({ abi: ConfidentialKerbGatewayAbi, logs: receipt.logs });
+      const opened = logs.find((l) => l.eventName === 'EscrowOpened');
+      if (!opened) throw new KerbAdapterError(logs.some((l) => l.eventName === 'EscrowRejected') ? 'ESCROW_REJECTED' : 'NO_EVENT', txHash);
+      const a = opened.args as { escrowId: Hex; amountHandle: Hex };
+      return { txHash, amountHandle: a.amountHandle, escrowId: a.escrowId };
+    });
+  }
+
+  async releaseEscrow(escrowId: Hex): Promise<Hex> {
+    const esc = this.o.escrow;
+    if (!esc) throw new KerbAdapterError('NO_ESCROW_GATEWAY');
+    return queue.run(this.account, async () => {
+      const wc = this.o.walletClient;
+      const txHash = await wc.writeContract({ address: esc.gateway, abi: ConfidentialKerbGatewayAbi, functionName: 'release', args: [escrowId], chain: wc.chain, account: wc.account });
+      const r = await this.o.publicClient.waitForTransactionReceipt({ hash: txHash, timeout: this.o.receiptTimeoutMs }).catch(() => undefined);
+      if (!r || r.status !== 'success') throw new KerbAdapterError('RELEASE_FAILED', txHash);
+      return txHash;
+    });
   }
 
   /** Merchant body only (UNTRUSTED external data), at most maxResourceBytes UTF-8 bytes. */

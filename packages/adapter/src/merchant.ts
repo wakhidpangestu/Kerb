@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 
 import { getAddress, parseEventLogs, type Address, type Hex, type PublicClient } from 'viem';
 
+import { ConfidentialKerbGatewayAbi } from './abi/ConfidentialKerbGateway.ts';
 import { KerbVaultAbi } from './abi/KerbVault.ts';
 import { HEADER_INVOICE, HEADER_TX, invoiceHash, newInvoiceId, type Invoice } from './b402.ts';
 import type { Decryptor } from './crypto.ts';
@@ -34,6 +35,31 @@ export async function verifySettlement(p: {
   if (BigInt(handle) === 0n) return { ok: false, reason: 'VENDOR_REJECTED' };
   const amount = await p.decryptor.decryptU64(handle, p.token);
   return amount >= BigInt(p.invoice.price) ? { ok: true } : { ok: false, reason: 'UNDERPAID' };
+}
+
+/**
+ * Merchant-side escrow check (kerb_open_escrow): the tx must emit EscrowOpened from the expected gateway for this
+ * merchant and invoice, and the escrowed amount (decrypted with the merchant's own ACL, granted by the gateway)
+ * must cover the price. The merchant is paid when the agent releases after delivery, or by the owner's Passkey.
+ */
+export async function verifyEscrow(p: {
+  publicClient: PublicClient;
+  decryptor: Decryptor;
+  gateway: Address;
+  merchant: Address;
+  invoice: Invoice;
+  txHash: Hex;
+}): Promise<{ ok: boolean; reason?: string }> {
+  const receipt = await p.publicClient.getTransactionReceipt({ hash: p.txHash });
+  if (receipt.status !== 'success') return { ok: false, reason: 'TX_FAILED' };
+  const want = invoiceHash(p.invoice);
+  const ev = parseEventLogs({ abi: ConfidentialKerbGatewayAbi, eventName: 'EscrowOpened', logs: receipt.logs }).find((l) => {
+    const a = l.args as { merchant: Address; h402: Hex };
+    return getAddress(l.address) === getAddress(p.gateway) && getAddress(a.merchant) === getAddress(p.merchant) && a.h402.toLowerCase() === want.toLowerCase();
+  });
+  if (!ev) return { ok: false, reason: 'NO_MATCHING_ESCROW' };
+  const amount = await p.decryptor.decryptU64((ev.args as { amountHandle: Hex }).amountHandle, p.gateway);
+  return amount >= BigInt(p.invoice.price) ? { ok: true } : { ok: false, reason: 'UNDERFUNDED' };
 }
 
 /** Tiny demo merchant: one paid resource, invoices kept in memory, one-time redemption. */

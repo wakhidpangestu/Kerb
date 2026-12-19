@@ -29,7 +29,7 @@ TypeScript runs directly on Node ≥ 22.23 (type stripping), imports use explici
 | Layer | Path | What it is |
 |---|---|---|
 | Client / dashboard | `web/` | Vite 8 + React 19 + Tailwind 4 + Lucide. **Read-only developer portal**: Overview, local rule Playground, Proofs explorer with inspector drawer, Docs, ⌘K quick-jump (reads `deployments/*.json`, `docs/TESTNET_BENCHMARKS.md`, `.env.example` names). No wallet, no admin actions. |
-| Middleware / MCP | `packages/mcp` (`kerb-mcp`) | stdio MCP server, 2 tools: `kerb_spend_b402`, `kerb_status`. Strict Zod outputs. |
+| Middleware / MCP | `packages/mcp` (`kerb-mcp`) | stdio MCP server, 2 tools: `kerb_spend_b402`, `kerb_status`, plus `kerb_open_escrow` only when `KERB_ESCROW_GATEWAY` is set. Strict Zod outputs. |
 | | `packages/adapter` (`@kerb/bnb-adapter`) | Agent SDK: b402 pay flow (`agent.ts`, `b402.ts`), `urlGuard.ts`, `priceGuard.ts`, `nonceQueue.ts`, `vendorBook.ts` (salts), `store.ts`, Zama encrypt (`crypto.ts`), generated ABIs in `src/abi/`. |
 | | `packages/api` (`@kerb/api`) | Owner self-hosted watcher: decrypts frozen/paused flags, escalations, SSE. Holds the owner-viewer key. Never runs in the agent process. Entry `src/main.ts` (`npm run api`); logic tested in `test/12-integration.test.ts`. |
 | On-chain | `contracts/KerbVault.sol` | Vault: encrypted `euint64` per-tx cap, daily budget, spent counter; `ebool` frozen/softPaused latches; ERC-7984 `confidentialTransfer`. |
@@ -55,11 +55,14 @@ Compiler: solc 0.8.27, viaIR, optimizer 800 runs, evm `cancun` (must match for v
 - **Implemented:** FHE-encrypted caps in `KerbVault` via `@fhevm/solidity` 0.14.9 (`ZamaBscConfig`); client
   encryption via `@zama-fhe/sdk` 3.9.2 through the Zama relayer; Passkey admin; salted vendor gate; replay guards;
   `kerb-mcp` (2 tools); adapter guards; owner API; read-only proof viewer; CI (`.github/workflows/ci.yml`).
-- **Planned / Roadmap (no code in repo, do not describe as shipped):** `kerb_open_escrow` MCP tool;
-  `ConfidentialKerbGateway` contract; EIP-712 policy signatures; Web3-wallet login and an interactive admin
-  dashboard (policy/limit setup, MCP config generator); gasless relayer/paymaster or batching; multi-region routing,
-  mTLS/HSM, Enterprise/Retail profiles (`KERB_PROFILE`, `config/profiles/`, `regions.schema.json`); a root `.mcp.json`;
-  a hosted `api.kerb.trade` endpoint; pnpm monorepo; mainnet; measured HCU per tx.
+- **Built, tested on the mock chain only (not deployed / not run on chain 97; say so):** `ConfidentialKerbGateway`
+  escrow contract + `kerb_open_escrow` tool; escalation sink kerb-mcp → owner API; owner admin relay
+  (`/api/admin/*`, `scripts/admin.ts`); BEP-414 paymaster for agent spend gas; `KERB_PROFILE` (`config/profiles/`);
+  RPC endpoint failover (`BSC_TESTNET_RPC_URLS`).
+- **Planned / Roadmap (no code in repo, do not describe as shipped):** EIP-712 policy signatures; Web3-wallet login
+  and an interactive admin dashboard UI (policy/limit setup, MCP config generator); batching; multi-region routing,
+  mTLS/HSM, RBAC/multisig, `regions.schema.json`; a root `.mcp.json`; a hosted `api.kerb.trade` endpoint; pnpm
+  monorepo; mainnet; measured HCU per tx.
 
 Docs: [`docs/CONTRACTS.md`](docs/CONTRACTS.md) (contract design), [`docs/AUDIT_SELF_REVIEW.md`](docs/AUDIT_SELF_REVIEW.md)
 (limits, open findings, solc warnings), [`docs/TESTNET_BENCHMARKS.md`](docs/TESTNET_BENCHMARKS.md) (measured numbers),

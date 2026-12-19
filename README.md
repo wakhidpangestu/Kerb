@@ -23,7 +23,8 @@ Token: cUSDCMock `0xbD875FBC6048461f703691793049Da082CeF9e78` (Zama registry). D
 `deployments/bsc-testnet.2026-12-17.json`.
 
 Off-chain pieces in this repo:
-- `packages/mcp` (`kerb-mcp`): stdio MCP server with 2 tools, `kerb_spend_b402` and `kerb_status`. Outputs are a
+- `packages/mcp` (`kerb-mcp`): stdio MCP server with 2 tools, `kerb_spend_b402` and `kerb_status` (plus
+  `kerb_open_escrow` when an escrow gateway is configured). Outputs are a
   status, a tx hash and the merchant body (marked untrusted). Never caps, budgets, flags, salts or errors.
 - `packages/adapter`: agent SDK. URL guard (no private hosts, no redirects), price guard, vendor book, one payment
   attempt per call.
@@ -109,18 +110,28 @@ cd web && npm install && npm run dev     # http://localhost:5173
 Chain 97 scripts: `npm run probe` is read-only. `npm run deploy:testnet` and `npm run demo:testnet` send real
 testnet transactions and rewrite files in `deployments/`.
 
+## Built after the chain 97 proof (code + mock-chain tests, not yet run on chain 97)
+
+| Item | Where | Status |
+|---|---|---|
+| `ConfidentialKerbGateway` pay-on-delivery escrow | `contracts/ConfidentialKerbGateway.sol`, [`docs/CONTRACTS.md`](docs/CONTRACTS.md) | Tested on mock FHEVM (`test/07`, `test/16`); not deployed (`npm run deploy:gateway`) |
+| `kerb_open_escrow` MCP tool | `packages/mcp`, `packages/adapter` | Registered only with `KERB_ESCROW_GATEWAY`; zero-leak tested (`test/11`) |
+| Escalations from kerb-mcp to the owner API | `packages/adapter/src/escalation.ts` | `test/13` |
+| Admin write path: Passkey challenge + relayed tx, admin gas sponsorship, CLI | `packages/api/src/admin.ts`, `scripts/admin.ts` | `test/14`; browser UI not built |
+| Agent gas sponsorship via a BEP-414 paymaster (e.g. MegaFuel) | `packages/adapter/src/paymaster.ts` | Fake-paymaster tests (`test/15`); needs a sponsor policy to run live |
+| `KERB_PROFILE` retail / enterprise (agent-side hardening) | `config/profiles/`, `packages/adapter/src/config.ts` | `test/15` |
+| RPC endpoint failover (`BSC_TESTNET_RPC_URLS`) | `packages/adapter/src/config.ts` | `test/15` |
+
 ## Roadmap (not in the code yet)
 
 | Item | Status |
 |---|---|
-| `ConfidentialKerbGateway` contract | Planned, no file in repo |
-| `kerb_open_escrow` MCP tool | Planned, not registered |
-| Write-capable admin dashboard (wallet/Passkey login in the browser, policy and vendor setup, MCP config generator) | Planned; `web/` is read-only today |
-| Paymaster / relayer gas sponsorship, batching | Planned |
-| Multi-region routing | Planned |
-| Enterprise / Retail profiles (`KERB_PROFILE`), RBAC / multisig admin | Planned; today one Passkey admin plus per-compartment auditor access |
+| Write-capable admin dashboard UI (browser Passkey login, policy and vendor setup, MCP config generator) | Planned; the backend (`/api/admin/*`) exists, `web/` is read-only today |
+| Batching | Planned |
+| Multi-region routing | Planned; only RPC endpoint failover exists |
+| RBAC / multisig admin, Enterprise SLAs | Planned; today one Passkey admin plus per-compartment auditor access |
 | Mainnet | Blocked: Zama on BSC is testnet-only today |
-| Hardware-authenticator demo, measured HCU | Planned; the live run used a software P-256 key |
+| Hardware-authenticator demo, measured HCU | Planned; the live run used a software P-256 key; the SDK does not report HCU |
 
 ## Layout
 

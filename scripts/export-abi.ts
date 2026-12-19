@@ -4,6 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 const items = [
   ['contracts/KerbVault.sol/KerbVault.json', 'KerbVault'],
   ['contracts/gates/SaltedVendorGate.sol/SaltedVendorGate.json', 'SaltedVendorGate'],
+  ['contracts/ConfidentialKerbGateway.sol/ConfidentialKerbGateway.json', 'ConfidentialKerbGateway'],
 ] as const;
 
 for (const [path, name] of items) {

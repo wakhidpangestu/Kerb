@@ -20,10 +20,34 @@ async function connect(backend: KerbBackend) {
 const spendArgs = { url: 'https://merchant.example/data', purposeHash: `0x${'01'.repeat(32)}`, maxExpectedPrice: '1000' };
 
 void describe('kerb-mcp zero-leak contract', function () {
-  void it('exposes exactly kerb_spend_b402 and kerb_status (kerb_open_escrow is CORE_EXT, not registered)', async function () {
+  void it('exposes exactly kerb_spend_b402 and kerb_status without an escrow gateway', async function () {
     const c = await connect({ compartment: K, payB402: async () => ({ status: 'DEFERRED' }), status: async () => ({ active: true, cooldownSec: 0, nextNonce: 0 }) });
     const tools = (await c.listTools()).tools.map((t) => t.name).sort();
     assert.deepEqual(tools, ['kerb_spend_b402', 'kerb_status']);
+  });
+
+  void it('with an escrow gateway: exactly 3 tools, and kerb_open_escrow is cut to the same strict schema', async function () {
+    const c = await connect({
+      compartment: K,
+      payB402: async () => ({ status: 'DEFERRED' }),
+      status: async () => ({ active: true, cooldownSec: 0, nextNonce: 0 }),
+      openEscrowB402: async () => ({ status: 'APPROVAL_NEEDED', reqId: '3f1c2a8e-1111-4222-8333-444455556666', escrowId: '0x01', maxPerTx: 100, frozen: true }) as never,
+    });
+    const tools = (await c.listTools()).tools.map((t) => t.name).sort();
+    assert.deepEqual(tools, ['kerb_open_escrow', 'kerb_spend_b402', 'kerb_status']);
+    const r = await c.callTool({ name: 'kerb_open_escrow', arguments: spendArgs });
+    assert.deepEqual(r.structuredContent, { status: 'APPROVAL_NEEDED', reqId: '3f1c2a8e-1111-4222-8333-444455556666' });
+    assert.equal(FORBIDDEN.test(JSON.stringify(r).replace(/kerb_\w+/g, '')), false);
+    const boom = await connect({
+      compartment: K,
+      payB402: async () => ({ status: 'DEFERRED' }),
+      status: async () => ({ active: true, cooldownSec: 0, nextNonce: 0 }),
+      openEscrowB402: async () => {
+        throw new Error('dailyBudget 250000000 exceeded, salt 0xdead');
+      },
+    });
+    const e = await boom.callTool({ name: 'kerb_open_escrow', arguments: spendArgs });
+    assert.deepEqual(e.structuredContent, { status: 'DEFERRED' });
   });
 
   void it('a backend that tries to leak policy numbers is cut down to the strict schema', async function () {

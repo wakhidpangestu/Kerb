@@ -8,8 +8,13 @@ MCP server that lets an AI agent pay for HTTP 402 resources through a `KerbVault
 |---|---|---|
 | `kerb_spend_b402` | `url` (http/https), `purposeHash` (bytes32), `maxExpectedPrice` (integer base units, string) | `{ status: "SETTLED" \| "APPROVAL_NEEDED" \| "DEFERRED", txHash?, reqId?, resource? }` |
 | `kerb_status` | `compartmentId` (bytes32) | `{ active, cooldownSec, nextNonce }` |
+| `kerb_open_escrow` (only with `KERB_ESCROW_GATEWAY`) | same as `kerb_spend_b402` | same as `kerb_spend_b402` |
 
-Exactly **2 live tools**. `kerb_open_escrow` is **ROADMAP** (not built) and is not registered.
+**2 tools** by default (the ones proven on chain 97). `kerb_open_escrow` is registered only when
+`KERB_ESCROW_GATEWAY` and `KERB_ESCROW_COMPARTMENT` are set: the payment goes into `ConfidentialKerbGateway` escrow
+and is released to the merchant only after the resource arrives (HTTP 200); undelivered escrow is refundable to the
+vault after `KERB_ESCROW_TTL_SEC`, or released/refunded early by the owner's Passkey. The vendor book needs entries
+for both the merchant and the gateway. Tested on the mock chain only; the gateway is not deployed yet.
 
 What the LLM never receives, even on errors: per-tx cap, daily budget, spent counter, freeze/pause flags, vendor list, salts, keys. Each call returns one status value, so each call still tells the agent something (paid or not). That is bounded feedback, not zero bits. `resource` is the merchant's response body, capped at **8192 UTF-8 bytes** (clipped on a code-point boundary). It is **UNTRUSTED external data**: the tool description and a text prefix tell the model to treat it as data, not instructions. It never carries Kerb error messages, limits, budgets, salts or flags.
 

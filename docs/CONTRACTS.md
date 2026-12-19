@@ -53,3 +53,29 @@ OpenZeppelin checks type, challenge, signature (low-s), UP, UV (required here), 
 - `clientDataJSON[originIndex:]` starts with `"origin":"<expected origin>"` (bounded byte compare, no JSON parsing).
 
 The constructor rejects an empty rpIdHash or an empty origin (`InvalidRelyingParty`).
+
+## ConfidentialKerbGateway (pay-on-delivery escrow)
+
+A separate contract next to the live KerbVault; the vault is unchanged. It is the `agentSigner` of one dedicated
+escrow compartment `k`, so every escrow payment still passes every KerbVault check (pause, nonce, cooldown, replay,
+vendor gate, encrypted per-tx and daily caps).
+
+- **Open** (`openEscrow`, only `AGENT`): checks the merchant against the same `SaltedVendorGate` commitments
+  (`(k, merchant, catId, salt)`, view call with a 50k gas stipend), then calls `KerbVault.spend` with
+  `recipient = gateway`, which needs its own commitment `(k, gateway, catId, salt)`. The agent encrypts the amount for
+  `contract = vault, user = gateway`. The returned `settledHandle` is the escrowed amount: the gateway gets ACL from the
+  ERC-7984 transfer, keeps it (`allowThis`) and grants the merchant read access so it can verify before delivering.
+  Escrow id = `keccak256(gateway, k, h402)`: one escrow per invoice.
+- **Fail closed:** a forged gateway salt makes the vault latch the compartment frozen and return 0; the gateway emits
+  `EscrowRejected` and creates no escrow (it does not revert, so the freeze stays). Over the cap the vault transfers an
+  encrypted 0, so the escrow holds 0 and the merchant's check fails.
+- **Release** to the merchant: by `AGENT` after delivery, or by the owner's Passkey (`ownerRelease`).
+- **Refund** to the vault treasury: by anyone after `expiry` (TTL ≤ 7 days), or early by the owner's Passkey
+  (`ownerRefund`). The compartment's spent counter is not reduced by a refund (fail closed: the budget stays used).
+- **Owner Passkey:** the same key the vault stores (`passkeyX/Y`, `PASSKEY_VERIFIER`), over
+  `ownerChallenge = keccak256(GATEWAY_DOMAIN, chainid, gateway, selector, ownerNonce, escrowId)`; the nonce increments.
+- **Public:** merchant, h402, expiry, state, handles. **Encrypted:** the amount; readable by the owner viewer, the
+  merchant, and the gateway.
+
+Status: tested on the mock FHEVM (`test/07-gateway.test.ts`, `test/16-escrow-e2e.test.ts`). Not deployed:
+`npm run deploy:gateway` sends one testnet tx and writes `deployments/bsc-testnet-gateway.json`.
