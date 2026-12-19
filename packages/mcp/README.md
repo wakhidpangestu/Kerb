@@ -14,7 +14,8 @@ MCP server that lets an AI agent pay for HTTP 402 resources through a `KerbVault
 `KERB_ESCROW_GATEWAY` and `KERB_ESCROW_COMPARTMENT` are set: the payment goes into `ConfidentialKerbGateway` escrow
 and is released to the merchant only after the resource arrives (HTTP 200); undelivered escrow is refundable to the
 vault after `KERB_ESCROW_TTL_SEC`, or released/refunded early by the owner's Passkey. The vendor book needs entries
-for both the merchant and the gateway. Tested on the mock chain only; the gateway is not deployed yet.
+for both the merchant and the gateway. Gateway on chain 97: `0xe32685e3fe64fcafe73da58de81ffe873260d019`; the adapter path behind this tool passed a
+live smoke run (`deployments/bsc-testnet-smoke.json`).
 
 What the LLM never receives, even on errors: per-tx cap, daily budget, spent counter, freeze/pause flags, vendor list, salts, keys. Each call returns one status value, so each call still tells the agent something (paid or not). That is bounded feedback, not zero bits. `resource` is the merchant's response body, capped at **8192 UTF-8 bytes** (clipped on a code-point boundary). It is **UNTRUSTED external data**: the tool description and a text prefix tell the model to treat it as data, not instructions. It never carries Kerb error messages, limits, budgets, salts or flags.
 

@@ -77,5 +77,7 @@ vendor gate, encrypted per-tx and daily caps).
 - **Public:** merchant, h402, expiry, state, handles. **Encrypted:** the amount; readable by the owner viewer, the
   merchant, and the gateway.
 
-Status: tested on the mock FHEVM (`test/07-gateway.test.ts`, `test/16-escrow-e2e.test.ts`). Not deployed:
-`npm run deploy:gateway` sends one testnet tx and writes `deployments/bsc-testnet-gateway.json`.
+Status: tested on the mock FHEVM (`test/07-gateway.test.ts`, `test/16-escrow-e2e.test.ts`) and deployed on chain 97
+at `0xe32685e3fe64fcafe73da58de81ffe873260d019` (`deployments/bsc-testnet-gateway.json`, not BscScan-verified yet). Live smoke
+(`npm run smoke:escrow`, `deployments/bsc-testnet-smoke.json`): delivered escrow released, undelivered escrow
+refunded by the owner Passkey.

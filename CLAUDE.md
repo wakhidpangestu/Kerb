@@ -47,6 +47,7 @@ TypeScript runs directly on Node ≥ 22.23 (type stripping), imports use explici
 | RIP7212PasskeyVerifier | `0xed38c8a7b8a01c59de70f095170133e9e8226767` |
 | SaltedVendorGate | `0xb7f14c36983e702a3460f3f52f1e15bbd30315af` |
 | cUSDCMock (ERC-7984, Zama registry) | `0xbD875FBC6048461f703691793049Da082CeF9e78` |
+| ConfidentialKerbGateway (deployed 2026-12-19, not BscScan-verified; `deployments/bsc-testnet-gateway.json`) | `0xe32685e3fe64fcafe73da58de81ffe873260d019` |
 
 Compiler: solc 0.8.27, viaIR, optimizer 800 runs, evm `cancun` (must match for verification).
 
@@ -55,10 +56,12 @@ Compiler: solc 0.8.27, viaIR, optimizer 800 runs, evm `cancun` (must match for v
 - **Implemented:** FHE-encrypted caps in `KerbVault` via `@fhevm/solidity` 0.14.9 (`ZamaBscConfig`); client
   encryption via `@zama-fhe/sdk` 3.9.2 through the Zama relayer; Passkey admin; salted vendor gate; replay guards;
   `kerb-mcp` (2 tools); adapter guards; owner API; read-only proof viewer; CI (`.github/workflows/ci.yml`).
-- **Built, tested on the mock chain only (not deployed / not run on chain 97; say so):** `ConfidentialKerbGateway`
-  escrow contract + `kerb_open_escrow` tool; escalation sink kerb-mcp → owner API; owner admin relay
-  (`/api/admin/*`, `scripts/admin.ts`); BEP-414 paymaster for agent spend gas; `KERB_PROFILE` (`config/profiles/`);
-  RPC endpoint failover (`BSC_TESTNET_RPC_URLS`).
+- **Built after the proof, live smoke on chain 97 (`deployments/bsc-testnet-smoke.json`, 8/8):**
+  `ConfidentialKerbGateway` escrow (deployed) + the adapter path behind `kerb_open_escrow`; escalation sink
+  kerb-mcp → owner API; owner admin relay (`/api/admin/*`, `scripts/admin.ts`). The kerb-mcp stdio process itself
+  was not part of that run.
+- **Built, mock/fake tests only (not run on chain 97; say so):** BEP-414 paymaster for agent spend gas (needs a
+  sponsor policy); `KERB_PROFILE` (`config/profiles/`); RPC endpoint failover (`BSC_TESTNET_RPC_URLS`).
 - **Planned / Roadmap (no code in repo, do not describe as shipped):** EIP-712 policy signatures; Web3-wallet login
   and an interactive admin dashboard UI (policy/limit setup, MCP config generator); batching; multi-region routing,
   mTLS/HSM, RBAC/multisig, `regions.schema.json`; a root `.mcp.json`; a hosted `api.kerb.trade` endpoint; pnpm

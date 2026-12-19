@@ -110,14 +110,17 @@ cd web && npm install && npm run dev     # http://localhost:5173
 Chain 97 scripts: `npm run probe` is read-only. `npm run deploy:testnet` and `npm run demo:testnet` send real
 testnet transactions and rewrite files in `deployments/`.
 
-## Built after the chain 97 proof (code + mock-chain tests, not yet run on chain 97)
+## Built after the chain 97 proof
+
+Live smoke run on chain 97 (2026-12-19, 8/8 checks): [`deployments/bsc-testnet-smoke.json`](deployments/bsc-testnet-smoke.json).
+`ConfidentialKerbGateway` is deployed at `0xe32685e3fe64fcafe73da58de81ffe873260d019` ([`deployments/bsc-testnet-gateway.json`](deployments/bsc-testnet-gateway.json)); not BscScan-verified yet.
 
 | Item | Where | Status |
 |---|---|---|
-| `ConfidentialKerbGateway` pay-on-delivery escrow | `contracts/ConfidentialKerbGateway.sol`, [`docs/CONTRACTS.md`](docs/CONTRACTS.md) | Tested on mock FHEVM (`test/07`, `test/16`); not deployed (`npm run deploy:gateway`) |
-| `kerb_open_escrow` MCP tool | `packages/mcp`, `packages/adapter` | Registered only with `KERB_ESCROW_GATEWAY`; zero-leak tested (`test/11`) |
-| Escalations from kerb-mcp to the owner API | `packages/adapter/src/escalation.ts` | `test/13` |
-| Admin write path: Passkey challenge + relayed tx, admin gas sponsorship, CLI | `packages/api/src/admin.ts`, `scripts/admin.ts` | `test/14`; browser UI not built |
+| `ConfidentialKerbGateway` pay-on-delivery escrow | `contracts/ConfidentialKerbGateway.sol`, [`docs/CONTRACTS.md`](docs/CONTRACTS.md) | Deployed on chain 97; live smoke: delivered escrow released, undelivered escrow refunded by owner Passkey |
+| `kerb_open_escrow` MCP tool | `packages/mcp`, `packages/adapter` | Registered only with `KERB_ESCROW_GATEWAY`; zero-leak tested (`test/11`); adapter path run live (smoke) |
+| Escalations from kerb-mcp to the owner API | `packages/adapter/src/escalation.ts` | `test/13`; live smoke: NOT_DELIVERED reached the owner API over HTTP |
+| Admin write path: Passkey challenge + relayed tx, admin gas sponsorship, CLI | `packages/api/src/admin.ts`, `scripts/admin.ts` | `test/14`; live smoke: configureSession + setVendorCommitments relayed; browser UI not built |
 | Agent gas sponsorship via a BEP-414 paymaster (e.g. MegaFuel) | `packages/adapter/src/paymaster.ts` | Fake-paymaster tests (`test/15`); needs a sponsor policy to run live |
 | `KERB_PROFILE` retail / enterprise (agent-side hardening) | `config/profiles/`, `packages/adapter/src/config.ts` | `test/15` |
 | RPC endpoint failover (`BSC_TESTNET_RPC_URLS`) | `packages/adapter/src/config.ts` | `test/15` |
