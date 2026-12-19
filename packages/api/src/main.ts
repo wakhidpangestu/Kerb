@@ -8,10 +8,11 @@ import { ZamaSDK, memoryStorage } from '@zama-fhe/sdk';
 import { bscTestnet as zamaBscTestnet, type FheChain } from '@zama-fhe/sdk/chains';
 import { node } from '@zama-fhe/sdk/node';
 import { createConfig } from '@zama-fhe/sdk/viem';
-import { createPublicClient, createWalletClient, getAddress, http, type Address, type Hex } from 'viem';
+import { createPublicClient, createWalletClient, getAddress, type Address, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { bscTestnet } from 'viem/chains';
 
+import { rpcTransport, rpcUrls } from '../../adapter/src/config.ts';
 import { zamaDecryptor, type Decryptor, type ZamaSdkLike } from '../../adapter/src/crypto.ts';
 import { AdminRelay } from './admin.ts';
 import { KerbApi } from './server.ts';
@@ -29,8 +30,10 @@ function need(name: string): string {
   return v;
 }
 
-const rpc = process.env.BSC_TESTNET_RPC_URL || zamaBscTestnet.network;
-const publicClient = createPublicClient({ chain: bscTestnet, transport: http(rpc) });
+const urls = rpcUrls(process.env, zamaBscTestnet.network);
+const rpc = urls[0]!;
+const transport = rpcTransport(urls);
+const publicClient = createPublicClient({ chain: bscTestnet, transport });
 const vault = getAddress(need('KERB_VAULT_ADDRESS'));
 const port = Number(process.env.API_PORT ?? 8787);
 if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('API_PORT must be an integer port');
@@ -44,7 +47,7 @@ if (ownerKey) {
   const walletClient = createWalletClient({
     account: privateKeyToAccount(ownerKey as Hex),
     chain: bscTestnet,
-    transport: http(rpc),
+    transport,
   });
   const chain = {
     ...zamaBscTestnet,
@@ -74,7 +77,7 @@ if (relayerKey) {
   if (!process.env.OWNER_API_TOKEN) throw new Error('KERB_ADMIN_RELAYER_PRIVATE_KEY needs OWNER_API_TOKEN (admin routes are owner-only)');
   admin = new AdminRelay({
     publicClient: publicClient as never,
-    walletClient: createWalletClient({ account: privateKeyToAccount(relayerKey as Hex), chain: bscTestnet, transport: http(rpc) }),
+    walletClient: createWalletClient({ account: privateKeyToAccount(relayerKey as Hex), chain: bscTestnet, transport }),
     vault,
   });
 }

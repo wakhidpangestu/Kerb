@@ -40,6 +40,7 @@ What the LLM never receives, even on errors: per-tx cap, daily budget, spent cou
            "KERB_VENDOR_BOOK": "/absolute/path/to/.kerb/vendors.json",
            "KERB_MAX_PRICE_JUMP_BPS": "2500",
            "BSC_TESTNET_RPC_URL": "https://bsc-testnet.bnbchain.org",
+           "KERB_PROFILE": "retail",
            "KERB_API_URL": "http://127.0.0.1:8787",
            "KERB_ADAPTER_API_TOKEN": "<same value as packages/api; optional>"
          }
@@ -50,6 +51,21 @@ What the LLM never receives, even on errors: per-tx cap, daily budget, spent cou
 4. Ask the agent: "Call kerb_status for compartment 0x…". It should answer `active: true`.
 
 Status: the stdio entry point is exercised end to end by `scripts/demo-unprotected-vs-kerb.ts` (MCP `StdioClientTransport`, real Chain 97). Results are in `deployments/bsc-testnet-proof.json` once that script has run; until then treat the live path as untested.
+
+## Profiles, RPC failover, gas sponsorship
+
+- **`KERB_PROFILE`** (`retail` default, `enterprise`): loaded from `config/profiles/<name>.json` and enforced at
+  startup. `enterprise` requires `KERB_API_URL` + `KERB_ADAPTER_API_TOKEN`, refuses `KERB_ALLOW_PRIVATE_HOSTS=1` and
+  `KERB_SKIP_WARMUP=1`, caps `KERB_MAX_PRICE_JUMP_BPS` at 1000 and needs two or more RPC URLs. A violation stops
+  kerb-mcp and names the rule, never the value. It is an agent-side hardening profile, not RBAC: on-chain admin is
+  still one Passkey.
+- **RPC failover:** `BSC_TESTNET_RPC_URLS=url1,url2` (tried in order). This is endpoint failover, not multi-region routing.
+- **Gas sponsorship (BEP-414):** with `KERB_PAYMASTER_RPC_URL` the spend tx is signed with `gasPrice 0` and sent to the
+  paymaster when `pm_isSponsorable` says a sponsor policy covers it (register a policy for `to = KerbVault`, method
+  `spend`, e.g. with NodeReal MegaFuel). Otherwise the agent pays its own gas, or with `KERB_SPONSOR_ONLY=1` the call
+  returns `DEFERRED` before anything is broadcast. If the paymaster send fails after signing, the outcome is
+  `APPROVAL_NEEDED` with the tx hash: it is never re-sent or re-paid. Tested with a fake paymaster
+  (`test/15-config-paymaster.test.ts`); not yet exercised on chain 97.
 
 ## Trust boundary (A_mem)
 The agent key and vendor salts live in the kerb-mcp process. The LLM sees neither. Someone with full OS or container access to that process can read them, so run kerb-mcp outside the agent's tool sandbox (separate user or container). The agent key holds gas only; it cannot change policy, since policy changes need the owner's Passkey.

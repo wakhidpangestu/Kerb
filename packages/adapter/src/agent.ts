@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto';
 
 import {
   encodeAbiParameters,
+  encodeFunctionData,
+  keccak256,
   parseEventLogs,
+  toHex,
   type Account,
   type Address,
   type Chain,
@@ -15,6 +18,7 @@ import {
 import { KerbVaultAbi } from './abi/KerbVault.ts';
 import { HEADER_INVOICE, HEADER_TX, invoiceHash, parseInvoice, type Invoice } from './b402.ts';
 import type { Encryptor } from './crypto.ts';
+import type { Bep414Paymaster } from './paymaster.ts';
 import { SerialQueue } from './nonceQueue.ts';
 import { PriceGuard } from './priceGuard.ts';
 import type { JsonStore } from './store.ts';
@@ -53,9 +57,14 @@ export interface KerbAgentOptions {
   escalation?: EscalationSink;
   fetchImpl?: typeof fetch;
   deadlineSec?: number;
+  receiptTimeoutMs?: number;
   maxResourceBytes?: number;
   /** Local demo only: allow http://127.0.0.1 merchants. Never enable for a real agent. */
   allowPrivateHosts?: boolean;
+  /** Optional BEP-414 paymaster: the spend tx is signed with gasPrice 0 and sent there when a sponsor policy covers it. */
+  paymaster?: Bep414Paymaster;
+  /** With a paymaster: refuse (DEFERRED) instead of paying gas from the agent key when the tx is not sponsorable. */
+  sponsorOnly?: boolean;
   log?: (msg: string, detail?: unknown) => void;
 }
 
@@ -66,15 +75,17 @@ const queue = new SerialQueue();
  * It never reads or returns L_tx, L_day, S_k, frozen/softPaused, salts, or the vendor list.
  */
 export class KerbAgent {
-  private readonly o: Required<Omit<KerbAgentOptions, 'escalation'>> & { escalation?: EscalationSink };
+  private readonly o: Required<Omit<KerbAgentOptions, 'escalation' | 'paymaster'>> & { escalation?: EscalationSink; paymaster?: Bep414Paymaster };
 
   constructor(opts: KerbAgentOptions) {
     this.o = {
       priceGuard: new PriceGuard(),
       fetchImpl: fetch,
       deadlineSec: 300,
+      receiptTimeoutMs: 120_000,
       maxResourceBytes: 8_192,
       allowPrivateHosts: false,
+      sponsorOnly: false,
       log: () => undefined,
       ...opts,
     } as KerbAgent['o'];
@@ -124,17 +135,10 @@ export class KerbAgent {
         deadline: block.timestamp + BigInt(this.o.deadlineSec),
         nonce,
       };
-      const txHash = await this.o.walletClient.writeContract({
-        address: this.o.vault,
-        abi: KerbVaultAbi,
-        functionName: 'spend',
-        args: [this.o.compartment, intent, enc.handle, enc.inputProof, encodeAbiParameters([{ type: 'bytes32' }], [vendor.salt])],
-        chain: this.o.walletClient.chain,
-        account: this.o.walletClient.account,
-      });
+      const txHash = await this.sendSpend([this.o.compartment, intent, enc.handle, enc.inputProof, encodeAbiParameters([{ type: 'bytes32' }], [vendor.salt])]);
       let receipt;
       try {
-        receipt = await this.o.publicClient.waitForTransactionReceipt({ hash: txHash, timeout: 120_000 });
+        receipt = await this.o.publicClient.waitForTransactionReceipt({ hash: txHash, timeout: this.o.receiptTimeoutMs });
       } catch {
         throw new KerbAdapterError('TX_UNCONFIRMED', txHash);
       }
@@ -145,7 +149,54 @@ export class KerbAgent {
     });
   }
 
-  /** High-level b402 flow used by kerb_spend_b402. */
+  /**
+   * Broadcast exactly one spend tx. With a paymaster that sponsors it: gasPrice 0, nonce from the paymaster, sent to
+   * the paymaster RPC. If that send fails the tx may still land, so it surfaces as TX_UNCONFIRMED (never re-sent,
+   * never re-paid from the agent key). Sponsorship is decided before anything is signed; if it is unavailable the
+   * agent pays its own gas, or with sponsorOnly the spend is refused before any broadcast.
+   */
+  private async sendSpend(args: readonly unknown[]): Promise<Hex> {
+    const wc = this.o.walletClient;
+    const pm = this.o.paymaster;
+    const selfPaid = () =>
+      wc.writeContract({ address: this.o.vault, abi: KerbVaultAbi, functionName: 'spend', args: args as never, chain: wc.chain, account: wc.account });
+    if (!pm) return selfPaid();
+
+    const data = encodeFunctionData({ abi: KerbVaultAbi, functionName: 'spend', args: args as never });
+    let plan: { gas: bigint; nonce: number } | undefined;
+    try {
+      const est = await this.o.publicClient.estimateGas({ account: wc.account.address, to: this.o.vault, data });
+      const gas = (est * 12n) / 10n; // FHE ops make gas vary a little between estimate and inclusion
+      if (await pm.isSponsorable({ from: wc.account.address, to: this.o.vault, data, value: '0x0', gas: toHex(gas) })) {
+        plan = { gas, nonce: await pm.nonce(wc.account.address) };
+      }
+    } catch (e) {
+      this.o.log('paymaster unavailable', e);
+    }
+    if (!plan) {
+      if (this.o.sponsorOnly) throw new KerbAdapterError('NOT_SPONSORED');
+      return selfPaid();
+    }
+    const raw = await wc.signTransaction({
+      account: wc.account,
+      chain: wc.chain,
+      to: this.o.vault,
+      data,
+      value: 0n,
+      gas: plan.gas,
+      gasPrice: 0n,
+      nonce: plan.nonce,
+      type: 'legacy',
+    } as never);
+    const txHash = keccak256(raw);
+    try {
+      await pm.sendRaw(raw);
+    } catch {
+      throw new KerbAdapterError('TX_UNCONFIRMED', txHash);
+    }
+    return txHash;
+  }
+
   /**
    * High-level b402 flow used by kerb_spend_b402.
    * At most ONE on-chain spend per call. After a spend tx is broadcast, this method never pays again and never

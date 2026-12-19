@@ -1,0 +1,11 @@
+{
+  "name": "retail",
+  "description": "Single owner running kerb-mcp locally or on a VPS. Current defaults; local demo merchants allowed when explicitly enabled.",
+  "allowPrivateHosts": true,
+  "requireEscalation": false,
+  "maxPriceJumpBps": 2500,
+  "maxPriceJumpBpsCeiling": 10000,
+  "minRpcUrls": 1,
+  "requireWarmup": false,
+  "sponsorOnly": false
+}

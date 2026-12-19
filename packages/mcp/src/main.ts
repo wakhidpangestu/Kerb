@@ -9,13 +9,15 @@ import { ZamaSDK, memoryStorage } from '@zama-fhe/sdk';
 import { bscTestnet as zamaBscTestnet, type FheChain } from '@zama-fhe/sdk/chains';
 import { node } from '@zama-fhe/sdk/node';
 import { createConfig } from '@zama-fhe/sdk/viem';
-import { createPublicClient, createWalletClient, http, type Address, type Hex } from 'viem';
+import { createPublicClient, createWalletClient, type Address, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { bscTestnet } from 'viem/chains';
 
 import { KerbAgent } from '../../adapter/src/agent.ts';
+import { resolveAgentSettings, rpcTransport } from '../../adapter/src/config.ts';
 import { zamaEncryptor, type ZamaSdkLike } from '../../adapter/src/crypto.ts';
 import { HttpEscalationSink } from '../../adapter/src/escalation.ts';
+import { Bep414Paymaster } from '../../adapter/src/paymaster.ts';
 import { PriceGuard } from '../../adapter/src/priceGuard.ts';
 import { JsonStore } from '../../adapter/src/store.ts';
 import { VendorBook } from '../../adapter/src/vendorBook.ts';
@@ -32,23 +34,23 @@ function need(name: string): string {
   return v;
 }
 
-const rpc = process.env.BSC_TESTNET_RPC_URL ?? zamaBscTestnet.network;
+// KERB_PROFILE (retail | enterprise) is enforced here; a violation stops startup and names the rule, not the value.
+const cfg = resolveAgentSettings(process.env, zamaBscTestnet.network);
 const account = privateKeyToAccount(need('AGENT_PRIVATE_KEY') as Hex);
-const publicClient = createPublicClient({ chain: bscTestnet, transport: http(rpc) });
-const walletClient = createWalletClient({ account, chain: bscTestnet, transport: http(rpc) });
+const transport = rpcTransport(cfg.rpcUrls);
+const publicClient = createPublicClient({ chain: bscTestnet, transport });
+const walletClient = createWalletClient({ account, chain: bscTestnet, transport });
 const chain = {
   ...zamaBscTestnet,
-  network: rpc,
+  network: cfg.rpcUrls[0]!,
   ...(process.env.ZAMA_RELAYER_API_KEY ? { auth: { __type: 'ApiKeyHeader' as const, value: process.env.ZAMA_RELAYER_API_KEY } } : {}),
 } as const satisfies FheChain;
 const sdk = new ZamaSDK(createConfig({ chains: [chain], publicClient, walletClient, storage: memoryStorage, relayers: { [chain.id]: node() } }));
 
 // Optional: forward APPROVAL_NEEDED escalations to the owner's self-hosted API (packages/api).
-// Both or neither must be set; a half-configured sink is a config error, not a silent no-op.
-const apiUrl = process.env.KERB_API_URL;
-const adapterToken = process.env.KERB_ADAPTER_API_TOKEN;
-if (Boolean(apiUrl) !== Boolean(adapterToken)) throw new Error('set both KERB_API_URL and KERB_ADAPTER_API_TOKEN, or neither');
-const escalation = apiUrl && adapterToken ? new HttpEscalationSink({ apiUrl, token: adapterToken }) : undefined;
+const escalation = cfg.escalation ? new HttpEscalationSink(cfg.escalation) : undefined;
+// Optional: BEP-414 paymaster sponsors the agent's spend gas (the URL may hold the sponsor key: never logged).
+const paymaster = cfg.paymasterUrl ? new Bep414Paymaster({ rpcUrl: cfg.paymasterUrl }) : undefined;
 
 const store = await JsonStore.open(process.env.KERB_STORE_FILE ?? '.kerb/adapter-store.json');
 const agent = new KerbAgent({
@@ -60,12 +62,13 @@ const agent = new KerbAgent({
   vendors: await VendorBook.fromFile(need('KERB_VENDOR_BOOK')),
   store,
   priceGuard: new PriceGuard({
-    ...(process.env.KERB_MAX_PRICE_JUMP_BPS ? { maxPriceJumpBps: Number(process.env.KERB_MAX_PRICE_JUMP_BPS) } : {}),
+    maxPriceJumpBps: cfg.maxPriceJumpBps,
     initial: Object.fromEntries(Object.entries(store.priceGuard).map(([k, v]) => [k, BigInt(v)])),
   }),
   // Demo only: lets the agent reach a merchant on 127.0.0.1. Never set for a real deployment.
-  allowPrivateHosts: process.env.KERB_ALLOW_PRIVATE_HOSTS === '1',
+  allowPrivateHosts: cfg.allowPrivateHosts,
   ...(escalation ? { escalation } : {}),
+  ...(paymaster ? { paymaster, sponsorOnly: cfg.sponsorOnly } : {}),
   log: (m, d) => console.error(`[kerb-mcp] ${m}`, d instanceof Error ? d.message : ''),
 });
 
@@ -79,7 +82,10 @@ await server.connect(new StdioServerTransport());
 // Cold start: the first FHE encrypt downloads the network's public key material (measured ~3 min on Chain 97),
 // which would exceed a typical MCP client's 60 s tool timeout. Warm it in the background with an encrypt-only
 // call (no transaction, nothing persisted); tool calls work meanwhile and simply wait on the same download.
-if (process.env.KERB_SKIP_WARMUP !== '1') {
+console.error(
+  `[kerb-mcp] profile ${cfg.profile.name}, rpc endpoints ${cfg.rpcUrls.length}, escalation ${escalation ? 'on' : 'off'}, paymaster ${paymaster ? (cfg.sponsorOnly ? 'only' : 'on') : 'off'}`,
+);
+if (cfg.warmup) {
   const t0 = performance.now();
   void sdk
     .encrypt({ values: [{ value: 0n, type: 'euint64' }], contractAddress: need('KERB_VAULT_ADDRESS') as Address, userAddress: account.address })

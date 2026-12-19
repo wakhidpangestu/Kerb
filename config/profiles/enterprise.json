@@ -1,0 +1,11 @@
+{
+  "name": "enterprise",
+  "description": "Stricter agent-side settings for teams: escalations must reach the owner API, no private hosts, tighter price-jump ceiling, at least two RPC endpoints. Not RBAC/multisig: on-chain admin is still one Passkey.",
+  "allowPrivateHosts": false,
+  "requireEscalation": true,
+  "maxPriceJumpBps": 1000,
+  "maxPriceJumpBpsCeiling": 1000,
+  "minRpcUrls": 2,
+  "requireWarmup": true,
+  "sponsorOnly": false
+}
