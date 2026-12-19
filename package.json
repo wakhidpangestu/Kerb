@@ -13,7 +13,8 @@
     "deploy:testnet": "node scripts/deploy-bsc-testnet.ts",
     "demo:testnet": "node scripts/demo-unprotected-vs-kerb.ts",
     "preflight:testnet": "node scripts/preflight-redeploy.ts",
-    "verify:testnet": "node scripts/verify-bsc-testnet.ts"
+    "verify:testnet": "node scripts/verify-bsc-testnet.ts",
+    "admin": "node scripts/admin.ts"
   },
   "overrides": {
     "@openzeppelin/confidential-contracts": {

@@ -23,7 +23,7 @@ import { createKerbMcpServer } from './server.ts';
 
 // kerb-mcp is agent-side. It must never hold the owner's key, the owner's decrypt permit, or other parties' keys.
 // If the launching environment carries them (e.g. a shared .env), drop them before anything else runs.
-const FOREIGN_SECRETS = ['OWNER_VIEWER_PRIVATE_KEY', 'OWNER_PRIVATE_KEY', 'DEPLOYER_PRIVATE_KEY', 'MERCHANT_PRIVATE_KEY', 'OWNER_API_TOKEN'];
+const FOREIGN_SECRETS = ['OWNER_VIEWER_PRIVATE_KEY', 'OWNER_PRIVATE_KEY', 'DEPLOYER_PRIVATE_KEY', 'MERCHANT_PRIVATE_KEY', 'OWNER_API_TOKEN', 'KERB_ADMIN_RELAYER_PRIVATE_KEY'];
 for (const k of FOREIGN_SECRETS) delete process.env[k];
 
 function need(name: string): string {

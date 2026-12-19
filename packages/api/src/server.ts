@@ -7,6 +7,7 @@ import { getAddress, type Address, type Hex, type PublicClient } from 'viem';
 
 import { KerbVaultAbi } from '../../adapter/src/abi/KerbVault.ts';
 import type { Decryptor } from '../../adapter/src/crypto.ts';
+import { AdminError, AdminOp, SubmitBody, type AdminRelay } from './admin.ts';
 
 const ACL_ABI = [
   {
@@ -59,6 +60,8 @@ export interface KerbApiOptions {
   pollMs?: number;
   /** Optional JSON file that keeps escalations across restarts (no secrets: ids, reasons, tx hashes only). */
   escalationFile?: string;
+  /** Optional write path for owner actions (Passkey-authorised, relayer-paid). All routes need the owner token. */
+  admin?: AdminRelay;
 }
 
 const POLICY_KEYS = ['maxPerTx', 'dailyBudget', 'spentInWindow', 'frozen', 'softPaused'] as const;
@@ -71,6 +74,9 @@ const POLICY_KEYS = ['maxPerTx', 'dailyBudget', 'spentInWindow', 'frozen', 'soft
  *  GET  /api/acl/:k?role=public|agent|owner|merchant|auditor   ACL perspective inspector
  *  GET  /api/escalations                 owner token required
  *  POST /api/escalations                 adapter token required (price-guard / unknown-vendor escalations)
+ *  GET  /api/admin/info                  owner token: relayer address, adminNonce, registered passkey, pause flag
+ *  POST /api/admin/prepare               owner token: {op,...} -> Passkey challenge for that exact action
+ *  POST /api/admin/submit                owner token: {action, passkey} -> relayed tx (simulated first)
  */
 export class KerbApi {
   readonly trace: TraceEvent[] = [];
@@ -275,9 +281,37 @@ export class KerbApi {
           return json(202, { ok: true });
         }
       }
+      if (url.pathname.startsWith('/api/admin/')) return await this.handleAdmin(req, url.pathname, json);
       return json(404, { error: 'not found' });
     } catch {
       return json(500, { error: 'internal' });
+    }
+  }
+
+  private async handleAdmin(req: IncomingMessage, path: string, json: (code: number, body: unknown) => void) {
+    const admin = this.o.admin;
+    if (!admin) return json(404, { error: 'admin relay not configured' });
+    if (!this.authed(req, this.o.ownerApiToken)) return json(401, { error: 'owner token required' });
+    if (req.method === 'GET' && path === '/api/admin/info') return json(200, await admin.info());
+    if (req.method !== 'POST' || (path !== '/api/admin/prepare' && path !== '/api/admin/submit')) return json(404, { error: 'not found' });
+    let raw: unknown;
+    try {
+      raw = JSON.parse(await readBody(req, 65_536));
+    } catch {
+      return json(400, { error: 'bad json' });
+    }
+    if (path === '/api/admin/prepare') {
+      const a = AdminOp.safeParse(raw);
+      if (!a.success) return json(400, { error: 'bad action' });
+      return json(200, await admin.prepare(a.data));
+    }
+    const b = SubmitBody.safeParse(raw);
+    if (!b.success) return json(400, { error: 'bad submit' });
+    try {
+      return json(200, { ok: true, ...(await admin.submit(b.data.action, b.data.passkey)) });
+    } catch (e) {
+      if (e instanceof AdminError) return json(e.code === 'PASSKEY_INVALID' ? 403 : 409, { error: e.code, ...(e.txHash ? { txHash: e.txHash } : {}) });
+      throw e;
     }
   }
 
@@ -299,12 +333,15 @@ export class KerbApi {
   }
 }
 
-function readBody(req: IncomingMessage): Promise<string> {
+function readBody(req: IncomingMessage, limit = 16_384): Promise<string> {
   return new Promise((resolve, reject) => {
     let s = '';
     req.on('data', (c: Buffer) => {
       s += c.toString();
-      if (s.length > 16_384) reject(new Error('body too large'));
+      if (s.length > limit) {
+        reject(new Error('body too large'));
+        req.destroy();
+      }
     });
     req.on('end', () => resolve(s));
     req.on('error', reject);

@@ -27,7 +27,9 @@ Off-chain pieces in this repo:
   status, a tx hash and the merchant body (marked untrusted). Never caps, budgets, flags, salts or errors.
 - `packages/adapter`: agent SDK. URL guard (no private hosts, no redirects), price guard, vendor book, one payment
   attempt per call.
-- `packages/api`: owner self-hosted watcher (trace, escalations, SSE). Holds the owner-viewer key; never runs next to the agent.
+- `packages/api`: owner self-hosted watcher (trace, escalations, SSE) and an optional admin relay (`/api/admin/*`):
+  it builds the Passkey challenge for an owner action and relays the signed action, paid by a gas-only relayer key.
+  Holds the owner-viewer key; never runs next to the agent.
 - `web/`: read-only proof viewer (Vite + React). It shows the chain 97 run; it has no wallet and no admin actions.
 
 ```mermaid
@@ -88,6 +90,15 @@ Owner watcher (reads `.env`; trace is public, owner decrypt turns on when `OWNER
 ```bash
 npm run api                              # http://127.0.0.1:8787 (API_PORT); GET /health, /api/trace/recent
 ```
+
+- Escalations: set the same `KERB_ADAPTER_API_TOKEN` here and in kerb-mcp (plus `KERB_API_URL` there). Every
+  `APPROVAL_NEEDED` lands in `GET /api/escalations` (owner token) and survives restarts (`KERB_API_STORE_FILE`).
+- Admin relay: with `KERB_ADMIN_RELAYER_PRIVATE_KEY` and `OWNER_API_TOKEN` set, `POST /api/admin/prepare` returns
+  the challenge for an action (`unfreezeSession`, `setEmergencyPause`, `grantAuditorAccess`, `rotatePasskey`,
+  `setVendorCommitments`, `configureSession`) and `POST /api/admin/submit` relays `{action, passkey}` after a
+  simulation. The relayer cannot authorise anything: the Passkey assertion is checked on-chain.
+- Admin CLI with the software demo Passkey: `npm run admin -- info`, `npm run admin -- prepare '<json>'`
+  (read-only), `npm run admin -- submit '<json>'` (**sends a testnet tx**).
 
 Proof viewer:
 

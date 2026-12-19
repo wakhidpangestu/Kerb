@@ -13,6 +13,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { bscTestnet } from 'viem/chains';
 
 import { zamaDecryptor, type Decryptor, type ZamaSdkLike } from '../../adapter/src/crypto.ts';
+import { AdminRelay } from './admin.ts';
 import { KerbApi } from './server.ts';
 
 // Zama ACL and cUSDCMock on BSC Testnet (same constants as scripts/lib/live.ts).
@@ -64,6 +65,20 @@ if (ownerKey) {
   ownerDecryptor = zamaDecryptor(sdk as unknown as ZamaSdkLike);
 }
 
+// Optional admin relay: a gas-only key that submits Passkey-signed owner actions. It cannot authorise anything
+// itself; the Passkey assertion is checked on-chain. Admin routes also require OWNER_API_TOKEN.
+let admin: AdminRelay | undefined;
+const relayerKey = process.env.KERB_ADMIN_RELAYER_PRIVATE_KEY;
+if (relayerKey) {
+  if (!/^0x[0-9a-fA-F]{64}$/.test(relayerKey)) throw new Error('malformed KERB_ADMIN_RELAYER_PRIVATE_KEY (value not shown)');
+  if (!process.env.OWNER_API_TOKEN) throw new Error('KERB_ADMIN_RELAYER_PRIVATE_KEY needs OWNER_API_TOKEN (admin routes are owner-only)');
+  admin = new AdminRelay({
+    publicClient: publicClient as never,
+    walletClient: createWalletClient({ account: privateKeyToAccount(relayerKey as Hex), chain: bscTestnet, transport: http(rpc) }),
+    vault,
+  });
+}
+
 const api = new KerbApi({
   publicClient: publicClient as never,
   vault,
@@ -72,6 +87,7 @@ const api = new KerbApi({
   ...(ownerDecryptor ? { ownerDecryptor } : {}),
   ...(process.env.OWNER_API_TOKEN ? { ownerApiToken: process.env.OWNER_API_TOKEN } : {}),
   ...(process.env.KERB_ADAPTER_API_TOKEN ? { adapterApiToken: process.env.KERB_ADAPTER_API_TOKEN } : {}),
+  ...(admin ? { admin } : {}),
   escalationFile: process.env.KERB_API_STORE_FILE || '.kerb/api-escalations.json',
   ...(process.env.ESCALATION_WEBHOOK_URL ? { webhookUrl: process.env.ESCALATION_WEBHOOK_URL } : {}),
   // Trace starts at the current block: public RPCs refuse log queries over the whole history.
@@ -81,7 +97,7 @@ const api = new KerbApi({
 const restored = await api.loadEscalations();
 const addr = await api.listen(port);
 console.error(
-  `[kerb-api] listening on ${addr} (owner decrypt: ${ownerDecryptor ? 'on' : 'off'}, owner token: ${process.env.OWNER_API_TOKEN ? 'set' : 'unset'}, adapter token: ${process.env.KERB_ADAPTER_API_TOKEN ? 'set' : 'unset'}, restored escalations: ${restored})`,
+  `[kerb-api] listening on ${addr} (owner decrypt: ${ownerDecryptor ? 'on' : 'off'}, owner token: ${process.env.OWNER_API_TOKEN ? 'set' : 'unset'}, adapter token: ${process.env.KERB_ADAPTER_API_TOKEN ? 'set' : 'unset'}, admin relay: ${admin ? admin.relayer : 'off'}, restored escalations: ${restored})`,
 );
 
 const stop = () => {
