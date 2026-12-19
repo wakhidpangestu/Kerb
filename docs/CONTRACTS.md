@@ -78,6 +78,6 @@ vendor gate, encrypted per-tx and daily caps).
   merchant, and the gateway.
 
 Status: tested on the mock FHEVM (`test/07-gateway.test.ts`, `test/16-escrow-e2e.test.ts`) and deployed on chain 97
-at `0xe32685e3fe64fcafe73da58de81ffe873260d019` (`deployments/bsc-testnet-gateway.json`, not BscScan-verified yet). Live smoke
+at `0xe32685e3fe64fcafe73da58de81ffe873260d019` (`deployments/bsc-testnet-gateway.json`, verified on BscScan). Live smoke
 (`npm run smoke:escrow`, `deployments/bsc-testnet-smoke.json`): delivered escrow released, undelivered escrow
 refunded by the owner Passkey.

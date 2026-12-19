@@ -113,7 +113,7 @@ testnet transactions and rewrite files in `deployments/`.
 ## Built after the chain 97 proof
 
 Live smoke run on chain 97 (2026-12-19, 8/8 checks): [`deployments/bsc-testnet-smoke.json`](deployments/bsc-testnet-smoke.json).
-`ConfidentialKerbGateway` is deployed at `0xe32685e3fe64fcafe73da58de81ffe873260d019` ([`deployments/bsc-testnet-gateway.json`](deployments/bsc-testnet-gateway.json)); not BscScan-verified yet.
+`ConfidentialKerbGateway` is deployed at `0xe32685e3fe64fcafe73da58de81ffe873260d019` ([`deployments/bsc-testnet-gateway.json`](deployments/bsc-testnet-gateway.json)); verified on BscScan.
 
 | Item | Where | Status |
 |---|---|---|

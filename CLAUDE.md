@@ -47,7 +47,7 @@ TypeScript runs directly on Node ≥ 22.23 (type stripping), imports use explici
 | RIP7212PasskeyVerifier | `0xed38c8a7b8a01c59de70f095170133e9e8226767` |
 | SaltedVendorGate | `0xb7f14c36983e702a3460f3f52f1e15bbd30315af` |
 | cUSDCMock (ERC-7984, Zama registry) | `0xbD875FBC6048461f703691793049Da082CeF9e78` |
-| ConfidentialKerbGateway (deployed 2026-12-19, not BscScan-verified; `deployments/bsc-testnet-gateway.json`) | `0xe32685e3fe64fcafe73da58de81ffe873260d019` |
+| ConfidentialKerbGateway (deployed and BscScan-verified 2026-12-19; `deployments/bsc-testnet-gateway.json`) | `0xe32685e3fe64fcafe73da58de81ffe873260d019` |
 
 Compiler: solc 0.8.27, viaIR, optimizer 800 runs, evm `cancun` (must match for verification).
 
@@ -93,7 +93,7 @@ Network scripts (read `.env` themselves; never print it). Ask before running any
 - `npm run preflight:testnet` → pre-redeploy checks.
 - `npm run deploy:testnet` → **deploys new contracts** (changes live addresses; only on explicit instruction).
 - `npm run demo:testnet` → **spends testnet funds**, rewrites `deployments/bsc-testnet-proof.json` and benchmarks.
-- `npm run verify:testnet` → BscScan verification (uses `BSCSCAN_API_KEY`/`ETHERSCAN_API_KEY`).
+- `npm run verify:testnet` (add `-- --only ConfidentialKerbGateway` for the gateway) → BscScan verification (uses `BSCSCAN_API_KEY`/`ETHERSCAN_API_KEY`).
 
 There is **no lint script and no ESLint**. Formatting is Prettier (`prettier.config.js`: single quotes, width 120):
 `npx prettier --check <files>`. Test files are numbered: `0x-*` contracts, `10` adapter, `11` MCP zero-leak, `12` integration.

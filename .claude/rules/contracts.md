@@ -17,7 +17,7 @@ Design reference: `docs/CONTRACTS.md`. Known limits and solc warnings: `docs/AUD
   (addresses in `deployments/bsc-testnet.json`). Any change to their source, constructor or storage layout
   means a redeploy, new addresses, re-verification and a new proof run. State that before editing, and do
   not redeploy (`npm run deploy:testnet`) or run `npm run demo:testnet` without explicit instruction.
-- `ConfidentialKerbGateway` is deployed (`deployments/bsc-testnet-gateway.json`, not BscScan-verified): treat it as
+- `ConfidentialKerbGateway` is deployed (`deployments/bsc-testnet-gateway.json`, BscScan-verified): treat it as
   frozen too. It must not change KerbVault. Redeploying (`npm run deploy:gateway`) or `npm run smoke:escrow` sends
   testnet txs: only on explicit instruction.
 - Never hand-edit `deployments/**` or `packages/adapter/src/abi/**`. ABIs come from `node scripts/export-abi.ts`.
