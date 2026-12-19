@@ -1,0 +1,27 @@
+{
+  "chainId": 97,
+  "explorer": "https://testnet.bscscan.com",
+  "generatedAt": "2026-12-19T08:43:06.212Z",
+  "compiler": {
+    "version": "v0.8.27+commit.40a35a09",
+    "evmVersion": "cancun",
+    "viaIR": true,
+    "optimizer": {
+      "enabled": true,
+      "runs": 800
+    }
+  },
+  "manual": "BscScan > Verify & Publish > Solidity (Standard-Json-Input): upload <Contract>.standard-input.json, paste <Contract>.constructor-args.txt, contract name as below.",
+  "contracts": [
+    {
+      "contract": "ConfidentialKerbGateway",
+      "address": "0xe32685e3fe64fcafe73da58de81ffe873260d019",
+      "contractname": "project/contracts/ConfidentialKerbGateway.sol:ConfidentialKerbGateway",
+      "compilerversion": "v0.8.27+commit.40a35a09",
+      "sourceFiles": 27,
+      "constructorArgsBytes": 64,
+      "status": "verified"
+    }
+  ],
+  "only": "ConfidentialKerbGateway"
+}
