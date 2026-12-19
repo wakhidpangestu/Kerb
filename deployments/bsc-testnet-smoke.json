@@ -1,0 +1,95 @@
+{
+  "meta": {
+    "startedAt": "2026-12-19T08:34:53.067Z",
+    "chainId": 97,
+    "vault": "0xcdb052b0ca06154ca71a26837df208ebecff8bcc",
+    "gate": "0xb7f14c36983e702a3460f3f52f1e15bbd30315af",
+    "gateway": "0xe32685e3fe64fcafe73da58de81ffe873260d019",
+    "relayer": "0x25ea2Acc0CCa10a2a7669f3F362395d8362D8635",
+    "agent": "0xC1666628313Fb0ca2fa971cBB22C198b12993a20",
+    "merchant": "0xaF6A285B6D821661720d31813ec783D554f3b188",
+    "finishedAt": "2026-12-19T08:35:57.673Z"
+  },
+  "txs": [
+    {
+      "label": "admin relay: configureSession (escrow k, agentSigner = gateway, L_tx=2 L_day=5)",
+      "txHash": "0x289ba3f43d4dfddbb896cef285c96cb8a61bd7fbe0cd578c600ab84810984d16",
+      "bscscan": "https://testnet.bscscan.com/tx/0x289ba3f43d4dfddbb896cef285c96cb8a61bd7fbe0cd578c600ab84810984d16",
+      "status": "success",
+      "blockNumber": "149354189",
+      "gasUsed": "782988"
+    },
+    {
+      "label": "admin relay: setVendorCommitments (gateway + merchant)",
+      "txHash": "0x25799abaab229bb7762d3137376a2b3dba77bafc462919197656b3bcadb6dbd4",
+      "bscscan": "https://testnet.bscscan.com/tx/0x25799abaab229bb7762d3137376a2b3dba77bafc462919197656b3bcadb6dbd4",
+      "status": "success",
+      "blockNumber": "149354208",
+      "gasUsed": "110374"
+    },
+    {
+      "label": "gateway.openEscrow -> KerbVault.spend (delivered)",
+      "txHash": "0x9c2c31d4369d61a87b5e161cdc47c126e15646824b6c195d6b1cbe1da1518033",
+      "bscscan": "https://testnet.bscscan.com/tx/0x9c2c31d4369d61a87b5e161cdc47c126e15646824b6c195d6b1cbe1da1518033",
+      "status": "success",
+      "blockNumber": "149354231",
+      "gasUsed": "1319960"
+    },
+    {
+      "label": "gateway.openEscrow -> KerbVault.spend (undelivered)",
+      "txHash": "0x2989308a43f896255d2b5d54b02561fa9e80c2da1efdda8e15b02ae0ed4bf57d",
+      "bscscan": "https://testnet.bscscan.com/tx/0x2989308a43f896255d2b5d54b02561fa9e80c2da1efdda8e15b02ae0ed4bf57d",
+      "status": "success",
+      "blockNumber": "149354280",
+      "gasUsed": "1296603"
+    },
+    {
+      "label": "gateway.ownerRefund (Passkey) -> vault",
+      "txHash": "0x1e57d24de873a6b53f9bb0644dd5890e054a75d81f86d2fe5a221d7b3426c03e",
+      "bscscan": "https://testnet.bscscan.com/tx/0x1e57d24de873a6b53f9bb0644dd5890e054a75d81f86d2fe5a221d7b3426c03e",
+      "status": "success",
+      "blockNumber": "149354288",
+      "gasUsed": "483957",
+      "sendToReceiptMs": 4903,
+      "fheExecutorLogs": 6
+    }
+  ],
+  "checks": [
+    {
+      "name": "admin relay over HTTP: configureSession (escrow k, agentSigner = gateway, L_tx=2 L_day=5)",
+      "pass": true,
+      "http": 200
+    },
+    {
+      "name": "admin relay over HTTP: setVendorCommitments (gateway + merchant)",
+      "pass": true,
+      "http": 200
+    },
+    {
+      "name": "kerb_open_escrow delivered: SETTLED with the resource",
+      "pass": true
+    },
+    {
+      "name": "escrow released to the merchant (state Released)",
+      "pass": true,
+      "escrowId": "0xb36081765e2b1e20d4897417243ebe398cf433cc0bf9d696bb32a03c15aadd61"
+    },
+    {
+      "name": "undelivered: APPROVAL_NEEDED with the tx hash",
+      "pass": true
+    },
+    {
+      "name": "undelivered escrow stays open",
+      "pass": true,
+      "escrowId": "0xee2abe51d9ef0b6de5aace6910dc53cd2441a38ba7cff5e87e2e2cffe171331b"
+    },
+    {
+      "name": "escalation NOT_DELIVERED reached the owner API over HTTP",
+      "pass": true
+    },
+    {
+      "name": "owner Passkey refund returned the escrow to the vault (state Refunded)",
+      "pass": true
+    }
+  ]
+}

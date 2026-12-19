@@ -1,0 +1,18 @@
+{
+  "network": "bscTestnet",
+  "chainId": 97,
+  "deployedAt": "2026-12-19T08:34:31.947Z",
+  "vault": "0xcdB052b0cA06154ca71a26837Df208EbeCfF8BcC",
+  "agent": "0xC1666628313Fb0ca2fa971cBB22C198b12993a20",
+  "ConfidentialKerbGateway": {
+    "address": "0xe32685e3fe64fcafe73da58de81ffe873260d019",
+    "label": "deploy ConfidentialKerbGateway",
+    "txHash": "0x8bd959f70602a8de26f172f226cb410c825bcc539738a01ddff6014896b9d189",
+    "bscscan": "https://testnet.bscscan.com/tx/0x8bd959f70602a8de26f172f226cb410c825bcc539738a01ddff6014896b9d189",
+    "status": "success",
+    "blockNumber": "149354099",
+    "gasUsed": "1752557",
+    "sendToReceiptMs": 5016,
+    "fheExecutorLogs": 0
+  }
+}
