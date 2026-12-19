@@ -74,3 +74,24 @@ Build settings: `viaIR: true`, optimizer on (800 runs, so the Yul optimizer runs
 **Can the warning be removed?** No. 0.8.39 still lists 2 bugs (1 and 2), and 0.9.0 still lists bug 1 and is a breaking release that `pragma ^0.8.24` / `^0.8.27` in `@fhevm/solidity` and OZ do not accept. A redeploy with 0.8.39 would only shorten the list from 10 to 2, with semantically identical bytecode.
 
 **Decision:** keep the verified 2026-12-18 deployment. No redeploy for compiler warnings.
+
+## 6. Audit pass 2026-12-19: findings and fixes (off-chain)
+
+A read-only review of master `10bfaaa`, then fixes on branch `audit/2026-12-19-fixes`. Contracts were reviewed and not changed: no redeploy, no ABI change. The suite went from 101 to 111 passing (mock FHEVM, no network).
+
+| ID | Finding | Severity | Fix | Test |
+|---|---|---|---|---|
+| H1 | SSRF guard bypass: WHATWG URL rewrites `[::ffff:127.0.0.1]` to `[::ffff:7f00:1]`, which the old IPv6 check read as public. Loopback, private and metadata hosts (and NAT64 / IPv4-compatible forms) passed, and a 200 body went back to the LLM as `resource`. | High | `urlGuard.ts`: full IPv6 parse; embedded IPv4 checked for `::ffff:0:0/96`, `64:ff9b::/96`, `2002::/16`; `::/96`, ULA, link/site-local, multicast, `2001::/23`, `2001:db8::/32` refused; malformed input fails closed; extra reserved IPv4 ranges | `test/10` |
+| M1 | Owner API returned decrypted merchant/auditor amounts on `GET /api/acl/:k?role=merchant\|auditor` without a token; no Host check, so a DNS-rebinding page could read it | Medium | Amounts decrypted only with `OWNER_API_TOKEN` (else `null`); any Host other than 127.0.0.1 / localhost / [::1] (or `KERB_API_ALLOWED_HOSTS`) gets 421 | `test/12`, `test/13` |
+| M2 | DNS rebinding: the host was resolved once by `assertSafeUrl` and again by `fetch` (including the post-payment request) | Medium | Merchant fetches go through an undici `Agent` whose connect `lookup` re-resolves and refuses if any address is private | `test/10` |
+| M3 | An invoice from any site could name an allowlisted vendor; the agent paid that vendor for a resource the site never delivers | Medium | Optional `origins` per vendor book entry; off-origin invoice → `APPROVAL_NEEDED` (`VENDOR_ORIGIN_MISMATCH`) before any tx; `enterprise` profile requires `origins` on every entry | `test/10`, `test/12`, `test/15` |
+| M4 | The deployed verifier pins rpId `localhost` / origin `http://localhost:5173` (demo). Any page served from that origin could request an assertion. | Medium (deployment) | No on-chain change. **Production must deploy `RIP7212PasskeyVerifier` with a real HTTPS rpId/origin** (`KERB_RP_ID`, `KERB_ORIGIN`, read by `scripts/lib/live.ts` for `deploy:testnet`) and register a hardware authenticator. | n/a |
+| L1 | Post-payment confirmation went to `origin+pathname`, dropping the query string | Low | Both requests use the exact checked URL | `test/12` |
+| L2 | No timeout or body cap on merchant requests | Low | 30 s `AbortSignal.timeout`; invoice read capped at 16 KiB, resource at 8 KiB+4 bytes | suite |
+| L3 | A local store write error after a broadcast surfaced as `DEFERRED`, so the LLM could retry and pay twice | Low | Spend log and price-guard writes are logged, never change the outcome | suite |
+| L4 | `KerbApi.sync` advanced `nextBlock` before handling the logs; a mid-loop error dropped events and escalations | Low | Advance after the loop; skip already-seen log ids; escalation check before marking handled | suite |
+| L5 | Escalation webhook was unsigned | Low | `ESCALATION_WEBHOOK_SECRET` adds `x-kerb-timestamp` and `x-kerb-signature: sha256=HMAC(secret, ts + "." + body)`; no redirects, 5 s timeout | `test/13` |
+| L6 | kerb-mcp logged raw error messages, which can contain an RPC or paymaster URL with an API key | Low | `redactUrls()` keeps the origin only | `test/15` |
+| L7 | Demo merchant: two concurrent redemptions of one invoice could both pass verify | Low (demo) | Pending lock per invoice (409 while verifying), cleared if verify fails | `test/13` |
+
+Still open: G2b's guard is skipped entirely with `KERB_ALLOW_PRIVATE_HOSTS=1` (demo only, refused by `enterprise`). The gas side channel (L3 in §4) is unchanged.

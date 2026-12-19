@@ -7,5 +7,6 @@
   "maxPriceJumpBpsCeiling": 10000,
   "minRpcUrls": 1,
   "requireWarmup": false,
-  "sponsorOnly": false
+  "sponsorOnly": false,
+  "requireVendorOrigins": false
 }

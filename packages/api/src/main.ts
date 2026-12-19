@@ -93,6 +93,9 @@ const api = new KerbApi({
   ...(admin ? { admin } : {}),
   escalationFile: process.env.KERB_API_STORE_FILE || '.kerb/api-escalations.json',
   ...(process.env.ESCALATION_WEBHOOK_URL ? { webhookUrl: process.env.ESCALATION_WEBHOOK_URL } : {}),
+  ...(process.env.ESCALATION_WEBHOOK_SECRET ? { webhookSecret: process.env.ESCALATION_WEBHOOK_SECRET } : {}),
+  // extra Host names to accept besides 127.0.0.1 / localhost / [::1] (e.g. behind a reverse proxy)
+  ...(process.env.KERB_API_ALLOWED_HOSTS ? { allowedHosts: process.env.KERB_API_ALLOWED_HOSTS.split(',') } : {}),
   // Trace starts at the current block: public RPCs refuse log queries over the whole history.
   fromBlock: await publicClient.getBlockNumber(),
 });
@@ -100,7 +103,7 @@ const api = new KerbApi({
 const restored = await api.loadEscalations();
 const addr = await api.listen(port);
 console.error(
-  `[kerb-api] listening on ${addr} (owner decrypt: ${ownerDecryptor ? 'on' : 'off'}, owner token: ${process.env.OWNER_API_TOKEN ? 'set' : 'unset'}, adapter token: ${process.env.KERB_ADAPTER_API_TOKEN ? 'set' : 'unset'}, admin relay: ${admin ? admin.relayer : 'off'}, restored escalations: ${restored})`,
+  `[kerb-api] listening on ${addr} (owner decrypt: ${ownerDecryptor ? 'on' : 'off'}, owner token: ${process.env.OWNER_API_TOKEN ? 'set' : 'unset'}, adapter token: ${process.env.KERB_ADAPTER_API_TOKEN ? 'set' : 'unset'}, admin relay: ${admin ? admin.relayer : 'off'}, webhook signing: ${process.env.ESCALATION_WEBHOOK_SECRET ? 'on' : 'off'}, restored escalations: ${restored})`,
 );
 
 const stop = () => {

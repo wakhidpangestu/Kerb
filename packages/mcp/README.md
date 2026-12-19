@@ -21,7 +21,8 @@ What the LLM never receives, even on errors: per-tx cap, daily budget, spent cou
 
 ### Payment safety (adapter)
 - One payment attempt per call. After a tx has been sent, the adapter never retries with a new `h402`: a merchant refusal or network failure after payment returns `APPROVAL_NEEDED` with the `txHash` for the owner to reconcile.
-- Before paying: only `http`/`https`, no URL credentials, DNS-resolved private/loopback/link-local addresses refused, and redirects refused (`fetch` with `redirect: "manual"`).
+- Before paying: only `http`/`https`, no URL credentials, DNS-resolved private/loopback/link-local addresses refused (IPv6 forms that embed an IPv4, such as `::ffff:127.0.0.1`, NAT64 and 6to4, included), and redirects refused (`fetch` with `redirect: "manual"`). The address check runs again when each connection opens, so a DNS answer that changes after the check (DNS rebinding) cannot reach a private address. Merchant requests time out after 30 s and bodies are read with a size cap.
+- If a vendor book entry lists `origins`, an invoice naming that vendor is paid only when the request URL has one of those origins; otherwise the call returns `APPROVAL_NEEDED` (`VENDOR_ORIGIN_MISMATCH`) before any tx.
 - `KERB_ALLOW_PRIVATE_HOSTS=1` disables the private-address check. **Demo only** (local merchants on 127.0.0.1); never set it in production. Tested in `test/11-mcp-zero-leak.test.ts` and `test/12-integration.test.ts`.
 
 ## Setup (about 5 minutes once the vault is deployed)
@@ -29,9 +30,11 @@ What the LLM never receives, even on errors: per-tx cap, daily budget, spent cou
 1. `npm install` in the repo root (Node >=22.23.4, matching `engines` in the root `package.json`; it runs the TypeScript sources directly).
 2. Create a vendor book outside the repo, e.g. `~/.kerb/vendors.json`:
    ```json
-   [{ "recipient": "0xMerchant...", "catId": 1, "salt": "0x<32 random bytes>" }]
+   [{ "recipient": "0xMerchant...", "catId": 1, "salt": "0x<32 random bytes>", "origins": ["https://api.merchant.example"] }]
    ```
    The same `(k, recipient, catId, salt)` commitment must be registered on-chain by the owner with a Passkey (`setVendorCommitments`).
+   `origins` is optional (required by the `enterprise` profile): the `scheme://host[:port]` origins this vendor serves
+   invoices from. With it, an invoice that names this vendor but comes from any other site is not paid.
 3. Add the server to your MCP client. Claude Desktop / Claude Code (`claude_desktop_config.json` or `.mcp.json`):
    ```json
    {
@@ -62,7 +65,8 @@ Status: the stdio entry point is exercised end to end by `scripts/demo-unprotect
 
 - **`KERB_PROFILE`** (`retail` default, `enterprise`): loaded from `config/profiles/<name>.json` and enforced at
   startup. `enterprise` requires `KERB_API_URL` + `KERB_ADAPTER_API_TOKEN`, refuses `KERB_ALLOW_PRIVATE_HOSTS=1` and
-  `KERB_SKIP_WARMUP=1`, caps `KERB_MAX_PRICE_JUMP_BPS` at 1000 and needs two or more RPC URLs. A violation stops
+  `KERB_SKIP_WARMUP=1`, caps `KERB_MAX_PRICE_JUMP_BPS` at 1000, needs two or more RPC URLs and needs `origins` on every
+  vendor book entry. A violation stops
   kerb-mcp and names the rule, never the value. It is an agent-side hardening profile, not RBAC: on-chain admin is
   still one Passkey.
 - **RPC failover:** `BSC_TESTNET_RPC_URLS=url1,url2` (tried in order). This is endpoint failover, not multi-region routing.

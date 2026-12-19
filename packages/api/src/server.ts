@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
@@ -55,6 +55,13 @@ export interface KerbApiOptions {
   ownerApiToken?: string;
   adapterApiToken?: string;
   webhookUrl?: string;
+  /** Optional shared secret: webhook POSTs then carry x-kerb-timestamp and x-kerb-signature (HMAC-SHA256). */
+  webhookSecret?: string;
+  /**
+   * Extra Host header hostnames to accept (e.g. a reverse-proxy name). 127.0.0.1, localhost and [::1] are always
+   * accepted; any other Host gets 421, which blocks DNS-rebinding pages from talking to this local API.
+   */
+  allowedHosts?: string[];
   fetchImpl?: typeof fetch;
   fromBlock?: bigint;
   pollMs?: number;
@@ -84,12 +91,28 @@ export class KerbApi {
   private readonly o: KerbApiOptions;
   private readonly sse = new Set<ServerResponse>();
   private nextBlock: bigint;
+  private readonly hosts: Set<string>;
   private timer: NodeJS.Timeout | undefined;
   private server: Server | undefined;
 
   constructor(o: KerbApiOptions) {
     this.o = o;
     this.nextBlock = o.fromBlock ?? 0n;
+    this.hosts = new Set(['127.0.0.1', 'localhost', '[::1]']);
+    for (const h of o.allowedHosts ?? []) {
+      const v = h.trim().toLowerCase();
+      if (v) this.hosts.add(v.includes(':') && !v.startsWith('[') ? `[${v}]` : v);
+    }
+  }
+
+  /** Host header check (hostname only, port ignored). Missing or unknown Host is refused. */
+  private hostAllowed(host: string | undefined): boolean {
+    if (!host) return false;
+    try {
+      return this.hosts.has(new URL(`http://${host}`).hostname.toLowerCase());
+    } catch {
+      return false;
+    }
   }
 
   /** Pull new vault logs since the last sync. Deterministic, used by the poller and by tests. */
@@ -97,10 +120,11 @@ export class KerbApi {
     const latest = await this.o.publicClient.getBlockNumber();
     if (latest < this.nextBlock) return 0;
     const logs = await this.o.publicClient.getContractEvents({ address: this.o.vault, abi: KerbVaultAbi, fromBlock: this.nextBlock, toBlock: latest });
-    this.nextBlock = latest + 1n;
     const gasCache = new Map<Hex, bigint>();
     for (const l of logs) {
       const txHash = l.transactionHash as Hex;
+      // a failed earlier pass is retried from the same block; skip what it already handled
+      if (this.trace.some((t) => t.id === `${txHash}:${l.logIndex}`)) continue;
       if (!gasCache.has(txHash)) gasCache.set(txHash, (await this.o.publicClient.getTransactionReceipt({ hash: txHash })).gasUsed);
       const a = (l as unknown as { args: Record<string, unknown> }).args;
       const ev: TraceEvent = {
@@ -115,9 +139,12 @@ export class KerbApi {
       if (typeof a.h402 === 'string') ev.h402 = a.h402 as Hex;
       if (typeof a.settledHandle === 'string') ev.settledHandle = a.settledHandle as Hex;
       if (typeof a.paused === 'boolean') ev.extra = { paused: a.paused };
-      this.push(ev);
+      // escalation check first: if it throws, the event is not marked handled and the next pass retries it
       if (ev.event === 'SpendSettled' && ev.compartment) await this.checkEscalation(ev.compartment, txHash);
+      this.push(ev);
     }
+    // advance only after every log in the range was handled, so a mid-loop failure never drops events
+    this.nextBlock = latest + 1n;
     return logs.length;
   }
 
@@ -173,10 +200,13 @@ export class KerbApi {
     if (this.escalations.length > 1000) this.escalations.shift();
     await this.persistEscalations().catch(() => undefined);
     if (this.o.webhookUrl) {
+      const body = JSON.stringify({ type: 'KERB_APPROVAL_NEEDED', id: full.id, compartment: full.compartment, txHash: full.txHash });
       await (this.o.fetchImpl ?? fetch)(this.o.webhookUrl, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ type: 'KERB_APPROVAL_NEEDED', id: full.id, compartment: full.compartment, txHash: full.txHash }),
+        redirect: 'manual',
+        headers: { 'content-type': 'application/json', ...webhookSignature(this.o.webhookSecret, body) },
+        body,
+        signal: AbortSignal.timeout(5_000),
       }).catch(() => undefined);
     }
   }
@@ -191,8 +221,11 @@ export class KerbApi {
     return (await this.o.publicClient.readContract({ address: this.o.acl, abi: ACL_ABI, functionName: 'isAllowed', args: [handle, who] })) as boolean;
   }
 
-  /** ACL perspective inspector. Unauthorized roles get raw 256-bit handles only. */
-  async aclView(k: Hex, role: Role) {
+  /**
+   * ACL perspective inspector. Unauthorized roles get raw 256-bit handles only. Merchant/auditor amounts are
+   * decrypted only when the caller holds the owner token (`decryptParty`); otherwise `amount` is null.
+   */
+  async aclView(k: Hex, role: Role, opts: { decryptParty?: boolean } = {}) {
     const policy = await this.policyHandles(k);
     const settled = this.trace.filter((t) => t.event === 'SpendSettled' && t.compartment?.toLowerCase() === k.toLowerCase() && t.settledHandle);
     const base = { role, compartment: k, policyHandles: policy };
@@ -225,7 +258,7 @@ export class KerbApi {
         txHash: s.txHash,
         recipient: s.recipient,
         handle: s.settledHandle,
-        amount: party.decryptor ? (await party.decryptor.decryptU64(s.settledHandle!, role === 'merchant' ? this.o.token : this.o.vault)).toString() : null,
+        amount: opts.decryptParty && party.decryptor ? (await party.decryptor.decryptU64(s.settledHandle!, role === 'merchant' ? this.o.token : this.o.vault)).toString() : null,
       });
     }
     return { ...base, policyAccess: 'NONE', decrypted: { settled: visible } };
@@ -245,6 +278,7 @@ export class KerbApi {
       res.end(JSON.stringify(body, (_, v) => (typeof v === 'bigint' ? v.toString() : v)));
     };
     try {
+      if (!this.hostAllowed(req.headers.host)) return json(421, { error: 'host not allowed' });
       if (req.method === 'GET' && url.pathname === '/health') return json(200, { ok: true, vault: getAddress(this.o.vault) });
       if (req.method === 'GET' && url.pathname === '/api/trace/recent') return json(200, this.trace);
       if (req.method === 'GET' && url.pathname === '/api/trace') {
@@ -258,8 +292,9 @@ export class KerbApi {
       if (req.method === 'GET' && m) {
         const role = (url.searchParams.get('role') ?? 'public') as Role;
         if (!['public', 'agent', 'owner', 'merchant', 'auditor'].includes(role)) return json(400, { error: 'bad role' });
-        if (role === 'owner' && !this.authed(req, this.o.ownerApiToken)) return json(401, { error: 'owner token required' });
-        return json(200, await this.aclView(m[1] as Hex, role));
+        const owner = this.authed(req, this.o.ownerApiToken);
+        if (role === 'owner' && !owner) return json(401, { error: 'owner token required' });
+        return json(200, await this.aclView(m[1] as Hex, role, { decryptParty: owner }));
       }
       if (url.pathname === '/api/escalations') {
         if (req.method === 'GET') {
@@ -331,6 +366,16 @@ export class KerbApi {
     for (const r of this.sse) r.end();
     await new Promise<void>((r) => (this.server ? this.server.close(() => r()) : r()));
   }
+}
+
+/**
+ * Webhook signature headers. Receivers recompute HMAC-SHA256(secret, `${timestamp}.${body}`) over the raw body,
+ * compare in constant time, and reject stale timestamps.
+ */
+export function webhookSignature(secret: string | undefined, body: string, now = Date.now()): Record<string, string> {
+  if (!secret) return {};
+  const ts = Math.floor(now / 1000).toString();
+  return { 'x-kerb-timestamp': ts, 'x-kerb-signature': `sha256=${createHmac('sha256', secret).update(`${ts}.${body}`).digest('hex')}` };
 }
 
 function readBody(req: IncomingMessage, limit = 16_384): Promise<string> {

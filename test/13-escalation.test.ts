@@ -6,8 +6,13 @@ import { after, describe, it } from 'node:test';
 
 import type { Address, Hex } from 'viem';
 
+import { request } from 'node:http';
+import { createHmac } from 'node:crypto';
+
+import { HEADER_INVOICE, HEADER_TX, type Invoice } from '../packages/adapter/src/b402.ts';
 import { HttpEscalationSink } from '../packages/adapter/src/escalation.ts';
-import { KerbApi } from '../packages/api/src/server.ts';
+import { startDemoMerchant } from '../packages/adapter/src/merchant.ts';
+import { KerbApi, webhookSignature } from '../packages/api/src/server.ts';
 
 const K = `0x${'11'.repeat(32)}` as Hex;
 const TX = `0x${'ab'.repeat(32)}` as Hex;
@@ -17,7 +22,7 @@ after(async () => {
   for (const a of open) await a.close();
 });
 
-async function api(opts: { escalationFile?: string } = {}) {
+async function api(opts: { escalationFile?: string; allowedHosts?: string[]; webhookUrl?: string; webhookSecret?: string; fetchImpl?: typeof fetch } = {}) {
   const a = new KerbApi({
     publicClient: { getBlockNumber: async () => 0n, getContractEvents: async () => [] } as never,
     vault: ZERO,
@@ -82,5 +87,98 @@ void describe('escalation path: adapter sink -> owner API', function () {
     const second = await api({ escalationFile: file });
     assert.equal(second.a.escalations.length, 1);
     assert.equal(second.a.escalations[0]!.txHash, TX);
+  });
+});
+
+/** Raw GET with an explicit Host header (fetch does not allow overriding Host). */
+function getWithHost(base: string, path: string, host: string | undefined): Promise<number> {
+  const u = new URL(base);
+  return new Promise((resolve, reject) => {
+    const req = request({ host: u.hostname, port: u.port, path, method: 'GET', headers: host === undefined ? {} : { host } }, (res) => {
+      res.resume();
+      resolve(res.statusCode ?? 0);
+    });
+    req.on('error', reject);
+    if (host === undefined) req.removeHeader('host');
+    req.end();
+  });
+}
+
+void describe('owner API hardening: Host check, signed webhooks', function () {
+  void it('only 127.0.0.1 / localhost / [::1] (plus allowedHosts) may reach the API; others get 421', async function () {
+    const { base } = await api();
+    const port = new URL(base).port;
+    assert.equal(await getWithHost(base, '/health', `127.0.0.1:${port}`), 200);
+    assert.equal(await getWithHost(base, '/health', `localhost:${port}`), 200);
+    assert.equal(await getWithHost(base, '/health', '[::1]'), 200);
+    assert.equal(await getWithHost(base, '/health', 'attacker.example'), 421);
+    assert.equal(await getWithHost(base, '/api/escalations', `rebind.attacker.example:${port}`), 421);
+    const proxied = await api({ allowedHosts: ['kerb.internal'] });
+    assert.equal(await getWithHost(proxied.base, '/health', 'kerb.internal'), 200);
+    assert.equal(await getWithHost(proxied.base, '/health', 'attacker.example'), 421);
+  });
+
+  void it('webhook POSTs carry x-kerb-timestamp and an HMAC-SHA256 signature over "timestamp.body"', async function () {
+    const calls: { headers: Record<string, string>; body: string }[] = [];
+    const fetchImpl = (async (_u: unknown, init: RequestInit) => {
+      calls.push({ headers: init.headers as Record<string, string>, body: String(init.body) });
+      return new Response(null, { status: 204 });
+    }) as unknown as typeof fetch;
+    const { a } = await api({ webhookUrl: 'https://hooks.example/kerb', webhookSecret: 'whsec-test', fetchImpl });
+    await a.addEscalation({ compartment: K, reason: 'FROZEN', txHash: TX });
+    assert.equal(calls.length, 1);
+    const { headers, body } = calls[0]!;
+    const ts = headers['x-kerb-timestamp']!;
+    assert.match(ts, /^\d+$/);
+    assert.equal(headers['x-kerb-signature'], `sha256=${createHmac('sha256', 'whsec-test').update(`${ts}.${body}`).digest('hex')}`);
+    assert.deepEqual(webhookSignature(undefined, body), {});
+
+    const unsigned: Record<string, string>[] = [];
+    const plain = await api({
+      webhookUrl: 'https://hooks.example/kerb',
+      fetchImpl: (async (_u: unknown, init: RequestInit) => {
+        unsigned.push(init.headers as Record<string, string>);
+        return new Response(null, { status: 204 });
+      }) as unknown as typeof fetch,
+    });
+    await plain.a.addEscalation({ compartment: K, reason: 'FROZEN', txHash: TX });
+    assert.equal(unsigned[0]!['x-kerb-signature'], undefined);
+  });
+});
+
+void describe('demo merchant: one redemption per invoice', function () {
+  void it('a concurrent second redemption gets 409 while the first is verified; a failed verify can be retried', async function () {
+    let release: () => void = () => undefined;
+    let verdict = true;
+    const shop = await startDemoMerchant({
+      port: 0,
+      price: 5n,
+      catId: 1,
+      chainId: 97,
+      merchant: ZERO,
+      resource: () => 'ok',
+      verify: () =>
+        new Promise((res) => {
+          release = () => res({ ok: verdict });
+        }),
+    });
+    try {
+      const inv = (await (await fetch(shop.url)).json()) as Invoice;
+      const headers = { [HEADER_INVOICE]: inv.invoiceId, [HEADER_TX]: TX };
+      verdict = false;
+      const first = fetch(shop.url, { headers });
+      await new Promise((r) => setTimeout(r, 50));
+      assert.equal((await fetch(shop.url, { headers })).status, 409);
+      release();
+      assert.equal((await first).status, 402, 'verify failed: not redeemed');
+      verdict = true;
+      const retry = fetch(shop.url, { headers });
+      await new Promise((r) => setTimeout(r, 50));
+      release();
+      assert.equal((await retry).status, 200);
+      assert.equal((await fetch(shop.url, { headers })).status, 402, 'already redeemed');
+    } finally {
+      shop.server.close();
+    }
   });
 });

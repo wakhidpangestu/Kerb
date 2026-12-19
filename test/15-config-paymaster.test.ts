@@ -6,7 +6,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { bscTestnet } from 'viem/chains';
 
 import { KerbAgent } from '../packages/adapter/src/agent.ts';
-import { loadProfile, resolveAgentSettings, rpcTransport, rpcUrls } from '../packages/adapter/src/config.ts';
+import { checkVendorBook, loadProfile, redactUrls, resolveAgentSettings, rpcTransport, rpcUrls } from '../packages/adapter/src/config.ts';
 import { Bep414Paymaster } from '../packages/adapter/src/paymaster.ts';
 import { JsonStore } from '../packages/adapter/src/store.ts';
 import { VendorBook } from '../packages/adapter/src/vendorBook.ts';
@@ -14,6 +14,13 @@ import { VendorBook } from '../packages/adapter/src/vendorBook.ts';
 const DEF = 'https://bsc-testnet.bnbchain.org';
 
 void describe('KERB_PROFILE and RPC failover', function () {
+  void it('redactUrls keeps only the origin of every URL in a log message', function () {
+    const msg = 'HTTP request failed.\nURL: https://bsc-testnet.nodereal.io/v1/abcdef123456?x=1\nStatus: 429';
+    const out = redactUrls(msg);
+    assert.equal(out, 'HTTP request failed.\nURL: https://bsc-testnet.nodereal.io\nStatus: 429');
+    assert.equal(out.includes('abcdef123456'), false);
+    assert.equal(redactUrls('see "https://u:pw@rpc.example:8545/key#f" and http://a.b/c'), 'see "https://rpc.example:8545" and http://a.b');
+  });
   void it('retail is the default and keeps the current behaviour', function () {
     const s = resolveAgentSettings({}, DEF);
     assert.equal(s.profile.name, 'retail');
@@ -46,6 +53,18 @@ void describe('KERB_PROFILE and RPC failover', function () {
     assert.equal(s.maxPriceJumpBps, 1000);
     assert.deepEqual(s.rpcUrls, [DEF, 'https://b.example']);
     assert.deepEqual(s.escalation, { apiUrl: 'http://127.0.0.1:8787', token: 't' });
+  });
+
+  void it('enterprise requires origins on every vendor book entry; retail does not', function () {
+    const salt = `0x${'01'.repeat(32)}` as const;
+    const r = `0x${'ab'.repeat(20)}` as const;
+    const bare = new VendorBook([{ recipient: r, catId: 1, salt }]);
+    const pinned = new VendorBook([{ recipient: r, catId: 1, salt, origins: ['https://shop.example'] }]);
+    assert.equal(loadProfile('retail').requireVendorOrigins, false);
+    assert.equal(loadProfile('enterprise').requireVendorOrigins, true);
+    assert.doesNotThrow(() => checkVendorBook(loadProfile('retail'), bare));
+    assert.throws(() => checkVendorBook(loadProfile('enterprise'), bare), /enterprise: every KERB_VENDOR_BOOK entry needs "origins"/);
+    assert.doesNotThrow(() => checkVendorBook(loadProfile('enterprise'), pinned));
   });
 
   void it('unknown profiles, half escalation config and sponsor-only without paymaster are rejected', function () {

@@ -74,6 +74,7 @@ export function startDemoMerchant(p: {
 }): Promise<{ server: Server; url: string; issued: Map<string, Invoice> }> {
   const issued = new Map<string, Invoice>();
   const redeemed = new Set<string>();
+  const pending = new Set<string>(); // invoices whose redemption is being verified right now
   const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
     const send = (code: number, body: unknown) => {
       res.writeHead(code, { 'content-type': 'application/json' });
@@ -83,11 +84,20 @@ export function startDemoMerchant(p: {
       const invId = req.headers[HEADER_INVOICE] as string | undefined;
       const tx = req.headers[HEADER_TX] as string | undefined;
       if (invId && tx) {
-        const inv = issued.get(invId.toLowerCase());
-        if (!inv || redeemed.has(invId.toLowerCase())) return send(402, { error: 'unknown_or_used_invoice' });
-        const v = await p.verify(inv, tx as Hex);
+        const key = invId.toLowerCase();
+        const inv = issued.get(key);
+        if (!inv || redeemed.has(key)) return send(402, { error: 'unknown_or_used_invoice' });
+        // one redemption at a time per invoice: a concurrent request cannot pass verify twice for one payment
+        if (pending.has(key)) return send(409, { error: 'redemption_in_progress' });
+        pending.add(key);
+        let v: { ok: boolean; reason?: string };
+        try {
+          v = await p.verify(inv, tx as Hex);
+        } finally {
+          pending.delete(key);
+        }
         if (!v.ok) return send(402, { error: 'payment_not_verified' });
-        redeemed.add(invId.toLowerCase());
+        redeemed.add(key);
         return send(200, { data: p.resource() });
       }
       const inv: Invoice = { invoiceId: newInvoiceId(), price: p.price.toString(), recipient: p.merchant, catId: p.catId, chainId: p.chainId };

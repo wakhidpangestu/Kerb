@@ -12,6 +12,11 @@ export interface VendorEntry {
   recipient: Address;
   catId: number;
   salt: Hex;
+  /**
+   * Optional http(s) origins (scheme://host[:port]) this vendor serves invoices from. When set, an invoice naming
+   * this vendor is paid only if the request URL has one of these origins; otherwise the adapter escalates.
+   */
+  origins?: string[];
 }
 
 export class VendorBook {
@@ -28,7 +33,33 @@ export class VendorBook {
 
   add(e: VendorEntry): void {
     if (!/^0x[0-9a-fA-F]{64}$/.test(e.salt)) throw new Error('salt must be 32 bytes hex');
-    this.byKey.set(VendorBook.key(e.recipient, e.catId), { ...e, recipient: getAddress(e.recipient) });
+    const entry: VendorEntry = { ...e, recipient: getAddress(e.recipient) };
+    if (e.origins !== undefined) entry.origins = VendorBook.normalizeOrigins(e.origins);
+    this.byKey.set(VendorBook.key(e.recipient, e.catId), entry);
+  }
+
+  /** True when every entry lists origins (required by profiles with requireVendorOrigins). */
+  allHaveOrigins(): boolean {
+    return [...this.byKey.values()].every((e) => e.origins !== undefined);
+  }
+
+  get size(): number {
+    return this.byKey.size;
+  }
+
+  private static normalizeOrigins(list: unknown): string[] {
+    if (!Array.isArray(list) || list.length === 0) throw new Error('vendor origins must be a non-empty array');
+    return list.map((x) => {
+      let u: URL;
+      try {
+        u = new URL(String(x));
+      } catch {
+        throw new Error('vendor origin is not a URL');
+      }
+      if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error('vendor origin must be http(s)');
+      if (u.username || u.password) throw new Error('vendor origin must not carry credentials');
+      return u.origin;
+    });
   }
 
   get(recipient: Address, catId: number): VendorEntry | undefined {

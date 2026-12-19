@@ -20,7 +20,10 @@ after(() => {
   for (const s of servers) s.close();
 });
 
-async function world(price: bigint, opts: { maxPerTx?: bigint; daily?: bigint; merchantVerify?: 'real' | 'reject'; fetchImpl?: typeof fetch } = {}) {
+async function world(
+  price: bigint,
+  opts: { maxPerTx?: bigint; daily?: bigint; merchantVerify?: 'real' | 'reject'; fetchImpl?: typeof fetch; origins?: 'match' | 'mismatch' } = {},
+) {
   const f = await standard(opts);
   const { agent, merchant, owner } = f.wallets;
   const merchantAddr = merchant.account.address;
@@ -66,7 +69,14 @@ async function world(price: bigint, opts: { maxPerTx?: bigint; daily?: bigint; m
     publicClient: f.publicClient as never,
     walletClient: agent as never,
     encryptor: agentCrypto.encryptor,
-    vendors: new VendorBook([{ recipient: merchantAddr, catId: 1, salt: SALT }]),
+    vendors: new VendorBook([
+      {
+        recipient: merchantAddr,
+        catId: 1,
+        salt: SALT,
+        ...(opts.origins ? { origins: opts.origins === 'match' ? [new URL(shop.url).origin] : ['https://other-shop.example'] } : {}),
+      },
+    ]),
     store: await JsonStore.open(),
     priceGuard: new PriceGuard({ maxPriceJumpBps: 2_500 }),
     allowPrivateHosts: true, // local demo merchant on 127.0.0.1
@@ -129,7 +139,12 @@ void describe('E2E (mock chain): adapter + b402 merchant + API + kerb-mcp', func
     const m = await get('merchant');
     assert.equal(m.body.policyAccess, 'NONE');
     assert.equal(/maxPerTx"\s*:\s*"\d|dailyBudget"\s*:\s*"\d/.test(JSON.stringify((m.body as { decrypted: unknown }).decrypted)), false);
-    assert.equal(((m.body.decrypted as { settled: { amount: string }[] }).settled[0]!).amount, (5n * USDC).toString());
+    // without the owner token the API never decrypts on a party's behalf: handle only, amount null
+    const mSettled = (m.body.decrypted as { settled: { amount: string | null; handle: string }[] }).settled[0]!;
+    assert.equal(mSettled.amount, null);
+    assert.match(mSettled.handle, /^0x[0-9a-fA-F]{64}$/);
+    const mo = await get('merchant', 'owner-test-token');
+    assert.equal(((mo.body.decrypted as { settled: { amount: string }[] }).settled[0]!).amount, (5n * USDC).toString());
     assert.equal((await get('owner')).code, 401);
     const o = await get('owner', 'owner-test-token');
     const pol = (o.body.decrypted as { policy: Record<string, string | boolean> }).policy;
@@ -183,6 +198,35 @@ void describe('Phase 3 hardening: no auto-retry, SSRF/redirect guard', function 
     assert.ok(r.txHash);
     assert.equal(calls, 2);
     assert.equal(await nonceOf(f), 1n);
+  });
+
+  void it('post-payment confirmation goes to the exact checked URL, query string included', async function () {
+    const seen: string[] = [];
+    const recording: typeof fetch = async (input, init) => {
+      seen.push(String(input));
+      return fetch(input, init);
+    };
+    const { shop, kerb } = await world(5n * USDC, { fetchImpl: recording });
+    const url = `${shop.url}?city=jakarta&units=metric`;
+    const r = await kerb.payB402(url, purpose, 10n * USDC);
+    assert.equal(r.status, 'SETTLED');
+    assert.deepEqual(seen, [url, url]);
+  });
+
+  void it('vendor origins: an invoice from a non-listed origin escalates before any tx; a listed origin settles', async function () {
+    const off = await world(5n * USDC, { origins: 'mismatch' });
+    const before = await off.f.publicClient.getBlockNumber();
+    const r1 = await off.kerb.payB402(off.shop.url, purpose, 10n * USDC);
+    assert.equal(r1.status, 'APPROVAL_NEEDED');
+    assert.equal(r1.txHash, undefined);
+    assert.equal(await nonceOf(off.f), 0n);
+    assert.equal(await off.f.publicClient.getBlockNumber(), before);
+    assert.ok(off.api.escalations.some((e) => e.reason === 'VENDOR_ORIGIN_MISMATCH'));
+
+    const on = await world(5n * USDC, { origins: 'match' });
+    const r2 = await on.kerb.payB402(on.shop.url, purpose, 10n * USDC);
+    assert.equal(r2.status, 'SETTLED');
+    assert.equal(await nonceOf(on.f), 1n);
   });
 
   void it('redirect from the merchant is refused before any payment', async function () {

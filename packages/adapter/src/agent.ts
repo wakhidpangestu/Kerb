@@ -23,7 +23,9 @@ import type { Bep414Paymaster } from './paymaster.ts';
 import { SerialQueue } from './nonceQueue.ts';
 import { PriceGuard } from './priceGuard.ts';
 import type { JsonStore } from './store.ts';
-import { assertSafeUrl, clipUtf8, UrlRejected } from './urlGuard.ts';
+import { fetch as undiciFetch, type Dispatcher } from 'undici';
+
+import { assertSafeUrl, clipUtf8, safeDispatcher, UrlRejected } from './urlGuard.ts';
 import type { VendorBook } from './vendorBook.ts';
 
 export type SpendStatus = 'SETTLED' | 'APPROVAL_NEEDED' | 'DEFERRED';
@@ -59,6 +61,8 @@ export interface KerbAgentOptions {
   fetchImpl?: typeof fetch;
   deadlineSec?: number;
   receiptTimeoutMs?: number;
+  /** Per-request timeout for merchant HTTP calls (both the 402 probe and the post-payment confirmation). */
+  httpTimeoutMs?: number;
   maxResourceBytes?: number;
   /** Local demo only: allow http://127.0.0.1 merchants. Never enable for a real agent. */
   allowPrivateHosts?: boolean;
@@ -73,6 +77,29 @@ export interface KerbAgentOptions {
 
 const queue = new SerialQueue();
 
+/** Max bytes of a 402 invoice body we are willing to parse. */
+const MAX_INVOICE_BYTES = 16_384;
+
+/** Read at most maxBytes of a response body, then cancel the stream (a hostile merchant cannot stream forever). */
+async function readCapped(r: Response, maxBytes: number): Promise<string> {
+  if (!r.body) return '';
+  const reader = r.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let n = 0;
+  try {
+    while (n < maxBytes) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const take = value.subarray(0, Math.min(value.length, maxBytes - n));
+      chunks.push(take);
+      n += take.length;
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
 /**
  * @kerb/bnb-adapter execution agent. Holds the agent signer key and vendor salts; exposes only coarse outcomes.
  * It never reads or returns L_tx, L_day, S_k, frozen/softPaused, salts, or the vendor list.
@@ -83,13 +110,18 @@ export class KerbAgent {
     paymaster?: Bep414Paymaster;
     escrow?: KerbAgentOptions['escrow'];
   };
+  /** Re-checks the resolved address on every merchant connection (DNS rebinding). Absent with allowPrivateHosts. */
+  private readonly dispatcher: Dispatcher | undefined;
 
   constructor(opts: KerbAgentOptions) {
+    this.dispatcher = opts.allowPrivateHosts ? undefined : safeDispatcher();
     this.o = {
       priceGuard: new PriceGuard(),
-      fetchImpl: fetch,
+      // undici's own fetch, so the `dispatcher` option above is the same undici version that runs the request
+      fetchImpl: undiciFetch as unknown as typeof fetch,
       deadlineSec: 300,
       receiptTimeoutMs: 120_000,
+      httpTimeoutMs: 30_000,
       maxResourceBytes: 8_192,
       allowPrivateHosts: false,
       sponsorOnly: false,
@@ -233,7 +265,10 @@ export class KerbAgent {
     const reqId = randomUUID();
     const compartment = mode === 'escrow' ? this.o.escrow!.compartment : this.o.compartment;
     const record = async (status: SpendStatus, extra: { reason?: string; txHash?: Hex; settledHandle?: Hex } = {}) => {
-      await this.o.store.addSpend({ reqId, createdAt: new Date().toISOString(), url, purposeHash, status, ...extra });
+      // a local log write failure must never change the outcome (e.g. turn a broadcast payment into DEFERRED)
+      await this.o.store
+        .addSpend({ reqId, createdAt: new Date().toISOString(), url, purposeHash, status, ...extra })
+        .catch((e) => this.o.log('spend log write failed', e));
     };
     const escalate = async (reason: string, txHash?: Hex, resource?: string) => {
       await record('APPROVAL_NEEDED', { reason, ...(txHash ? { txHash } : {}) });
@@ -247,18 +282,20 @@ export class KerbAgent {
 
     // ---- before any payment: everything here may fail safely (no money moved)
     let inv: Invoice;
-    let endpoint: string;
+    let target: string; // the exact checked URL, used for both merchant requests
+    let endpoint: string; // origin+path, only the PriceGuard key
     let price: bigint;
     try {
       const safe = await assertSafeUrl(url, { allowPrivateHosts: this.o.allowPrivateHosts });
-      endpoint = PriceGuard.endpointKey(safe.href);
-      const first = await this.o.fetchImpl(safe.href, { redirect: 'manual' });
+      target = safe.href;
+      endpoint = PriceGuard.endpointKey(target);
+      const first = await this.o.fetchImpl(target, this.httpInit({}));
       if (first.status === 200) {
         await record('SETTLED', { reason: 'NO_PAYMENT_REQUIRED' });
         return { status: 'SETTLED', reqId, resource: await this.clip(first) };
       }
       if (first.status !== 402) return await deferred(first.status >= 300 && first.status < 400 ? 'REDIRECT_REFUSED' : `HTTP_${first.status}`);
-      inv = parseInvoice(await first.json());
+      inv = parseInvoice(JSON.parse(await readCapped(first, MAX_INVOICE_BYTES)));
       price = BigInt(inv.price);
     } catch (e) {
       this.o.log('payB402 pre-payment failure', e);
@@ -266,7 +303,10 @@ export class KerbAgent {
     }
     const verdict = this.o.priceGuard.check(endpoint, price, maxExpectedPrice);
     if (!verdict.ok) return await escalate(`PRICE_GUARD_${verdict.reason}`);
-    if (!this.o.vendors.get(inv.recipient, inv.catId)) return await escalate('UNKNOWN_VENDOR');
+    const vendor = this.o.vendors.get(inv.recipient, inv.catId);
+    if (!vendor) return await escalate('UNKNOWN_VENDOR');
+    // an invoice naming an allowlisted vendor is honoured only from that vendor's own origin(s), when the book lists them
+    if (vendor.origins && !vendor.origins.includes(new URL(target).origin)) return await escalate('VENDOR_ORIGIN_MISMATCH');
     if (mode === 'escrow' && !this.o.vendors.get(this.o.escrow!.gateway, inv.catId)) return await escalate('GATEWAY_NOT_IN_VENDOR_BOOK');
     try {
       if (inv.chainId !== (await this.o.publicClient.getChainId())) return await escalate('WRONG_CHAIN');
@@ -295,7 +335,7 @@ export class KerbAgent {
     // ---- after payment: one confirmation request, no retry, no second spend
     let resource: string;
     try {
-      const second = await this.o.fetchImpl(endpoint, { redirect: 'manual', headers: { [HEADER_INVOICE]: inv.invoiceId, [HEADER_TX]: txHash } });
+      const second = await this.o.fetchImpl(target, this.httpInit({ headers: { [HEADER_INVOICE]: inv.invoiceId, [HEADER_TX]: txHash } }));
       if (second.status !== 200) return await escalate(mode === 'escrow' ? 'NOT_DELIVERED' : 'NOT_SETTLED', txHash);
       resource = await this.clip(second);
     } catch (e) {
@@ -303,7 +343,7 @@ export class KerbAgent {
       return await escalate(mode === 'escrow' ? 'MERCHANT_UNREACHABLE_ESCROW_OPEN' : 'MERCHANT_UNREACHABLE_AFTER_PAYMENT', txHash);
     }
     this.o.priceGuard.accept(endpoint, price);
-    await this.o.store.setPriceGuard(this.o.priceGuard.snapshot());
+    await this.o.store.setPriceGuard(this.o.priceGuard.snapshot()).catch((e) => this.o.log('price guard write failed', e));
     if (mode === 'escrow') {
       // delivery confirmed: release the escrow to the merchant (one attempt; the owner can release otherwise)
       try {
@@ -371,9 +411,20 @@ export class KerbAgent {
     });
   }
 
+  /** Options for every merchant request: no redirects, a timeout, and the connect-time address check. */
+  private httpInit(extra: { headers?: Record<string, string> }): RequestInit {
+    return {
+      ...extra,
+      redirect: 'manual',
+      signal: AbortSignal.timeout(this.o.httpTimeoutMs),
+      ...(this.dispatcher ? { dispatcher: this.dispatcher } : {}),
+    } as RequestInit;
+  }
+
   /** Merchant body only (UNTRUSTED external data), at most maxResourceBytes UTF-8 bytes. */
   private async clip(r: Response): Promise<string> {
-    return clipUtf8(await r.text(), this.o.maxResourceBytes);
+    // +4 bytes so a code point cut at the read boundary is dropped by clipUtf8, never kept as U+FFFD
+    return clipUtf8(await readCapped(r, this.o.maxResourceBytes + 4), this.o.maxResourceBytes);
   }
 }
 

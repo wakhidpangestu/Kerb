@@ -10,7 +10,7 @@ import { PriceGuard } from '../packages/adapter/src/priceGuard.ts';
 import { JsonStore, assertNoSecrets } from '../packages/adapter/src/store.ts';
 import { VendorBook } from '../packages/adapter/src/vendorBook.ts';
 import { pickHandle } from '../packages/adapter/src/crypto.ts';
-import { assertSafeUrl, clipUtf8, isPrivateIp } from '../packages/adapter/src/urlGuard.ts';
+import { assertSafeUrl, clipUtf8, guardedLookup, isPrivateIp, safeDispatcher, type HostResolver } from '../packages/adapter/src/urlGuard.ts';
 
 void describe('adapter: deterministic price guard (Patch 6)', function () {
   const ep = PriceGuard.endpointKey('https://api.example.com/v1/data?q=1');
@@ -87,6 +87,14 @@ void describe('adapter: b402 invoice + vendor book', function () {
   void it('vendor book rejects non-32-byte salts and is case-insensitive on recipient', function () {
     const r = `0x${'ab'.repeat(20)}` as const;
     const b = new VendorBook([{ recipient: r, catId: 1, salt: `0x${'01'.repeat(32)}` }]);
+    // optional origins: normalised to scheme://host[:port]; bad values rejected
+    const withOrigins = new VendorBook([{ recipient: r, catId: 2, salt: `0x${'01'.repeat(32)}`, origins: ['https://Shop.Example:443/pay?x=1'] }]);
+    assert.deepEqual(withOrigins.get(r, 2)!.origins, ['https://shop.example']);
+    assert.equal(withOrigins.allHaveOrigins(), true);
+    assert.equal(b.allHaveOrigins(), false);
+    for (const bad of [[], ['ftp://x.example'], ['not a url'], ['https://u:p@x.example']]) {
+      assert.throws(() => new VendorBook([{ recipient: r, catId: 3, salt: `0x${'01'.repeat(32)}`, origins: bad }]), /origin/);
+    }
     assert.ok(b.get(r.toUpperCase().replace('0X', '0x') as `0x${string}`, 1));
     assert.throws(() => b.add({ recipient: r, catId: 2, salt: '0x01' }));
   });
@@ -104,6 +112,41 @@ void describe('adapter: Phase 3 hardening units', function () {
       assert.equal(isPrivateIp(ip), true, ip);
     }
     for (const ip of ['8.8.8.8', '1.1.1.1', '2606:4700:4700::1111']) assert.equal(isPrivateIp(ip), false, ip);
+  });
+  void it('IPv6 forms that embed a private IPv4 (hex-mapped, compatible, NAT64, 6to4) and reserved ranges are private', function () {
+    for (const ip of ['::ffff:7f00:1', '::ffff:127.0.0.1', '::7f00:1', '::ffff:a9fe:a9fe', '64:ff9b::a9fe:a9fe', '2002:7f00:1::1', 'fe80::1%eth0', 'fec0::1', '192.0.2.1']) {
+      assert.equal(isPrivateIp(ip), true, ip);
+    }
+    assert.equal(isPrivateIp('::ffff:8.8.8.8'), false);
+  });
+  void it('connect-time lookup (DNS rebinding): a host whose answer is now 127.0.0.1 is refused at connect', async function () {
+    const answers: Record<string, { address: string; family: number }[]> = {
+      'rebind.example': [{ address: '127.0.0.1', family: 4 }],
+      'mixed.example': [
+        { address: '93.184.216.34', family: 4 },
+        { address: '::ffff:10.0.0.1', family: 6 },
+      ],
+      'public.example': [{ address: '93.184.216.34', family: 4 }],
+    };
+    const resolve: HostResolver = (h, cb) => cb(null, answers[h] ?? []);
+    const look = (host: string, options: Record<string, unknown>) =>
+      new Promise<{ err: Error | null; addr: unknown }>((res) =>
+        guardedLookup(resolve)(host, options as never, ((err: Error | null, addr: unknown) => res({ err, addr })) as never),
+      );
+    assert.match(String((await look('rebind.example', {})).err), /private address at connect/);
+    assert.match(String((await look('mixed.example', { all: true })).err), /private address at connect/);
+    assert.match(String((await look('nowhere.example', {})).err), /private address at connect/);
+    assert.deepEqual(await look('public.example', {}), { err: null, addr: '93.184.216.34' });
+    assert.deepEqual(await look('public.example', { all: true }), { err: null, addr: [{ address: '93.184.216.34', family: 4 }] });
+    // end to end through undici: the request never connects to the rebound address
+    const dispatcher = safeDispatcher({ resolve });
+    const { fetch: uf } = await import('undici');
+    await assert.rejects(uf('http://rebind.example:9/x', { dispatcher }));
+    await dispatcher.close();
+  });
+  void it('assertSafeUrl rejects IPv4-mapped IPv6 loopback and metadata URLs (WHATWG URL rewrites them to hex)', async function () {
+    await assert.rejects(assertSafeUrl('http://[::ffff:127.0.0.1]:8787/api/trace/recent'));
+    await assert.rejects(assertSafeUrl('http://[::ffff:169.254.169.254]/latest/meta-data/'));
   });
   void it('assertSafeUrl: scheme, credentials, literal private IPs; public IP literal passes', async function () {
     await assert.rejects(assertSafeUrl('ftp://8.8.8.8/x'));

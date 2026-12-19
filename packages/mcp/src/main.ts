@@ -14,7 +14,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { bscTestnet } from 'viem/chains';
 
 import { KerbAgent } from '../../adapter/src/agent.ts';
-import { resolveAgentSettings, rpcTransport } from '../../adapter/src/config.ts';
+import { checkVendorBook, redactUrls, resolveAgentSettings, rpcTransport } from '../../adapter/src/config.ts';
 import { zamaEncryptor, type ZamaSdkLike } from '../../adapter/src/crypto.ts';
 import { HttpEscalationSink } from '../../adapter/src/escalation.ts';
 import { Bep414Paymaster } from '../../adapter/src/paymaster.ts';
@@ -61,6 +61,9 @@ if (!Number.isInteger(escrowTtl) || escrowTtl < 1 || escrowTtl > 7 * 86400) thro
 if (escrowGateway && !/^0x[0-9a-fA-F]{40}$/.test(escrowGateway)) throw new Error('KERB_ESCROW_GATEWAY must be an address');
 if (escrowCompartment && !/^0x[0-9a-fA-F]{64}$/.test(escrowCompartment)) throw new Error('KERB_ESCROW_COMPARTMENT must be bytes32');
 
+const vendors = await VendorBook.fromFile(need('KERB_VENDOR_BOOK'));
+// enterprise: every vendor entry must name the origins it serves invoices from (stops off-origin invoices)
+checkVendorBook(cfg.profile, vendors);
 const store = await JsonStore.open(process.env.KERB_STORE_FILE ?? '.kerb/adapter-store.json');
 const agent = new KerbAgent({
   vault: need('KERB_VAULT_ADDRESS') as Address,
@@ -68,7 +71,7 @@ const agent = new KerbAgent({
   publicClient,
   walletClient,
   encryptor: zamaEncryptor(sdk as unknown as ZamaSdkLike),
-  vendors: await VendorBook.fromFile(need('KERB_VENDOR_BOOK')),
+  vendors,
   store,
   priceGuard: new PriceGuard({
     maxPriceJumpBps: cfg.maxPriceJumpBps,
@@ -79,7 +82,8 @@ const agent = new KerbAgent({
   ...(escalation ? { escalation } : {}),
   ...(paymaster ? { paymaster, sponsorOnly: cfg.sponsorOnly } : {}),
   ...(escrowGateway && escrowCompartment ? { escrow: { gateway: escrowGateway as Address, compartment: escrowCompartment as Hex, ttlSec: escrowTtl } } : {}),
-  log: (m, d) => console.error(`[kerb-mcp] ${m}`, d instanceof Error ? d.message : ''),
+  // error messages (e.g. viem HTTP errors) can embed the RPC/paymaster URL and its API key: log origins only
+  log: (m, d) => console.error(`[kerb-mcp] ${m}`, d instanceof Error ? redactUrls(d.message) : ''),
 });
 
 const server = createKerbMcpServer({
@@ -102,7 +106,7 @@ if (cfg.warmup) {
     .encrypt({ values: [{ value: 0n, type: 'euint64' }], contractAddress: need('KERB_VAULT_ADDRESS') as Address, userAddress: account.address })
     .then(
       () => console.error(`[kerb-mcp] FHE key material ready in ${Math.round(performance.now() - t0)} ms`),
-      (e: unknown) => console.error('[kerb-mcp] warm-up failed (first spend will retry the download)', e instanceof Error ? e.message : ''),
+      (e: unknown) => console.error('[kerb-mcp] warm-up failed (first spend will retry the download)', e instanceof Error ? redactUrls(e.message) : ''),
     );
 }
 process.on('SIGTERM', () => {

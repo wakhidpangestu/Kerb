@@ -18,6 +18,8 @@ export const Profile = z
     minRpcUrls: z.number().int().min(1).max(10),
     requireWarmup: z.boolean(),
     sponsorOnly: z.boolean(),
+    /** Every vendor book entry must list the origins it serves invoices from (VendorEntry.origins). */
+    requireVendorOrigins: z.boolean(),
   })
   .strict();
 export type Profile = z.infer<typeof Profile>;
@@ -33,6 +35,13 @@ export function loadProfile(name = 'retail'): Profile {
   return Profile.parse(JSON.parse(raw));
 }
 
+/** Enforce the profile's vendor book rules. Throws naming the rule, never a vendor or salt. */
+export function checkVendorBook(profile: Profile, book: { allHaveOrigins(): boolean }): void {
+  if (profile.requireVendorOrigins && !book.allHaveOrigins()) {
+    throw new Error(`kerb config rejected: ${profile.name}: every KERB_VENDOR_BOOK entry needs "origins"`);
+  }
+}
+
 /** BSC_TESTNET_RPC_URLS (comma separated, tried in order) wins over BSC_TESTNET_RPC_URL; else the given default. */
 export function rpcUrls(env: NodeJS.ProcessEnv, fallbackUrl: string): string[] {
   const list = (env.BSC_TESTNET_RPC_URLS ?? '')
@@ -45,6 +54,20 @@ export function rpcUrls(env: NodeJS.ProcessEnv, fallbackUrl: string): string[] {
     if (p !== 'https:' && p !== 'http:') throw new Error('RPC URLs must be http(s)');
   }
   return urls;
+}
+
+/**
+ * For logs: replace every http(s) URL in a message with its origin (scheme, host, port). Path, query, fragment and
+ * userinfo are dropped, because RPC and paymaster URLs often carry an API key there. Unparseable URLs become '[url]'.
+ */
+export function redactUrls(s: string): string {
+  return s.replace(/https?:\/\/[^\s"'<>]+/g, (m) => {
+    try {
+      return new URL(m).origin;
+    } catch {
+      return '[url]';
+    }
+  });
 }
 
 /** One URL: plain http transport. Several: viem fallback, in the given order, moving on when one fails. */
