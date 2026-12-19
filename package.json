@@ -15,7 +15,8 @@
     "preflight:testnet": "node scripts/preflight-redeploy.ts",
     "verify:testnet": "node scripts/verify-bsc-testnet.ts",
     "admin": "node scripts/admin.ts",
-    "deploy:gateway": "node scripts/deploy-gateway-testnet.ts"
+    "deploy:gateway": "node scripts/deploy-gateway-testnet.ts",
+    "smoke:escrow": "node scripts/smoke-escrow-testnet.ts"
   },
   "overrides": {
     "@openzeppelin/confidential-contracts": {
