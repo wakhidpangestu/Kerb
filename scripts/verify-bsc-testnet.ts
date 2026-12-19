@@ -3,6 +3,7 @@
  *
  *   node scripts/verify-bsc-testnet.ts            export files, check on-chain bytecode, submit, poll
  *   node scripts/verify-bsc-testnet.ts --export   export files only (no network)
+ *   node scripts/verify-bsc-testnet.ts --only ConfidentialKerbGateway   one contract (gateway from bsc-testnet-gateway.json)
  *
  * Always writes deployments/verify/<Contract>.standard-input.json, <Contract>.constructor-args.txt and summary.json
  * so the contracts can be verified by hand (BscScan "Solidity (Standard-Json-Input)") if the API path fails.
@@ -18,6 +19,7 @@ import { bscTestnet } from 'viem/chains';
 if (existsSync('.env')) process.loadEnvFile('.env');
 
 const EXPORT_ONLY = process.argv.includes('--export');
+const ONLY = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : undefined;
 const API = 'https://api.etherscan.io/v2/api';
 const CHAIN_ID = 97;
 const OUT = 'deployments/verify';
@@ -29,6 +31,7 @@ type Deployment = {
   ownerViewer: Address;
   passkey: { qx: Hex; qy: Hex; rpId: string; origin: string };
   contracts: Record<string, { address: Address; txHash: Hex }>;
+  gateway?: { vault: Address; agent: Address };
 };
 
 const encode = (abi: Abi, values: unknown[]) => {
@@ -72,14 +75,20 @@ const targets: Target[] = [
     artifact: 'gates/SaltedVendorGate.sol/SaltedVendorGate.json',
     args: (d) => encode(artifacts['gates/SaltedVendorGate.sol/SaltedVendorGate.json'].abi, [d.contracts.KerbVault.address]),
   },
+  {
+    name: 'ConfidentialKerbGateway',
+    source: 'project/contracts/ConfidentialKerbGateway.sol',
+    artifact: 'ConfidentialKerbGateway.sol/ConfidentialKerbGateway.json',
+    args: (d) => encode(artifacts['ConfidentialKerbGateway.sol/ConfidentialKerbGateway.json'].abi, [d.gateway!.vault, d.gateway!.agent]),
+  },
 ];
 
-async function buildInfo() {
-  const a = JSON.parse(await readFile('artifacts/contracts/KerbVault.sol/KerbVault.json', 'utf8')) as { buildInfoId?: string };
+async function buildInfo(artifactPath: string) {
+  const a = JSON.parse(await readFile(`artifacts/contracts/${artifactPath}`, 'utf8')) as { buildInfoId?: string };
   const dir = 'artifacts/build-info';
   const files = readdirSync(dir).filter((f) => f.endsWith('.json') && !f.endsWith('.output.json'));
   const pick = a.buildInfoId ? files.find((f) => f === `${a.buildInfoId}.json`) : files.length === 1 ? files[0] : undefined;
-  if (!pick) throw new Error(`cannot find the build-info for KerbVault in ${dir}; run npm run compile`);
+  if (!pick) throw new Error(`cannot find the build-info for ${artifactPath} in ${dir}; run npm run compile`);
   return { input: `${dir}/${pick}`, output: `${dir}/${pick.replace(/\.json$/, '.output.json')}` };
 }
 
@@ -116,20 +125,34 @@ async function api(params: Record<string, string>, key: string, post = false) {
 
 const deployment: Deployment = JSON.parse(await readFile('deployments/bsc-testnet.json', 'utf8'));
 if (deployment.chainId !== CHAIN_ID) throw new Error(`deployments/bsc-testnet.json is for chain ${deployment.chainId}`);
+if (existsSync('deployments/bsc-testnet-gateway.json')) {
+  const g = JSON.parse(await readFile('deployments/bsc-testnet-gateway.json', 'utf8')) as { vault: Address; agent: Address; ConfidentialKerbGateway: { address: Address; txHash: Hex } };
+  deployment.contracts.ConfidentialKerbGateway = { address: g.ConfidentialKerbGateway.address, txHash: g.ConfidentialKerbGateway.txHash };
+  deployment.gateway = { vault: g.vault, agent: g.agent };
+}
+const selected = targets.filter((t) => (ONLY ? t.name === ONLY : t.name !== 'ConfidentialKerbGateway' || !!deployment.gateway));
+if (!selected.length) throw new Error(`unknown contract ${ONLY}`);
 
-const bi = await buildInfo();
-const info = JSON.parse(await readFile(bi.input, 'utf8')) as { solcLongVersion: string; input: { language: string; sources: Record<string, unknown>; settings: Record<string, unknown> } };
-const output = JSON.parse(await readFile(bi.output, 'utf8')) as { output: { sources: Record<string, { ast: AstNode }> } };
+type Info = { solcLongVersion: string; input: { language: string; sources: Record<string, unknown>; settings: Record<string, unknown> } };
+type Out = { output: { sources: Record<string, { ast: AstNode }> } };
+const builds: Record<string, { info: Info; output: Out }> = {};
+async function build(t: Target) {
+  const bi = await buildInfo(t.artifact);
+  builds[bi.input] ??= { info: JSON.parse(await readFile(bi.input, 'utf8')) as Info, output: JSON.parse(await readFile(bi.output, 'utf8')) as Out };
+  return builds[bi.input]!;
+}
+const { info } = await build(selected[0]!);
 const compilerversion = `v${info.solcLongVersion}`;
 
 await mkdir(OUT, { recursive: true });
 const summary: Record<string, unknown>[] = [];
 const prepared: { t: Target; address: Address; input: string; args: Hex; contractname: string }[] = [];
 
-for (const t of targets) {
+for (const t of selected) {
   const a = await art(t.artifact);
+  const { info, output } = await build(t);
   const entry = deployment.contracts[t.name];
-  if (!entry?.address) throw new Error(`no ${t.name} in deployments/bsc-testnet.json`);
+  if (!entry?.address) throw new Error(`no ${t.name} in deployments/`);
   const sources = Object.fromEntries(closure(t.source, output.output.sources).map((s) => [s, info.input.sources[s]]));
   const { outputSelection: _drop, ...settings } = info.input.settings;
   const standardInput = { language: info.input.language, sources, settings: { ...settings, outputSelection: { '*': { '*': ['abi', 'evm.bytecode', 'evm.deployedBytecode', 'metadata'] } } } };
@@ -203,8 +226,9 @@ if (!EXPORT_ONLY) {
   for (const [name, r] of Object.entries(results)) console.log(`${name}: ${r}`);
 }
 
+const summaryFile = ONLY ? `${OUT}/summary-${ONLY}.json` : `${OUT}/summary.json`;
 await writeFile(
-  `${OUT}/summary.json`,
+  summaryFile,
   JSON.stringify(
     {
       chainId: CHAIN_ID,
@@ -213,9 +237,10 @@ await writeFile(
       compiler: { version: compilerversion, evmVersion: info.input.settings.evmVersion, viaIR: info.input.settings.viaIR, optimizer: info.input.settings.optimizer },
       manual: 'BscScan > Verify & Publish > Solidity (Standard-Json-Input): upload <Contract>.standard-input.json, paste <Contract>.constructor-args.txt, contract name as below.',
       contracts: summary.map((s) => ({ ...s, status: results[s.contract as string] ?? (EXPORT_ONLY ? 'exported only' : 'unknown') })),
+      ...(ONLY ? { only: ONLY } : {}),
     },
     null,
     2,
   ) + '\n',
 );
-console.log(`wrote ${OUT}/summary.json`);
+console.log(`wrote ${summaryFile}`);
