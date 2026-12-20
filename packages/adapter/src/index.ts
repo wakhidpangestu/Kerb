@@ -1,11 +1,15 @@
 export * from './agent.ts';
 export * from './b402.ts';
+export * from './config.ts';
 export * from './crypto.ts';
+export * from './escalation.ts';
 export * from './merchant.ts';
 export * from './nonceQueue.ts';
+export * from './paymaster.ts';
 export * from './priceGuard.ts';
 export * from './store.ts';
 export * from './vendorBook.ts';
+export { ConfidentialKerbGatewayAbi } from './abi/ConfidentialKerbGateway.ts';
 export { KerbVaultAbi } from './abi/KerbVault.ts';
 export { SaltedVendorGateAbi } from './abi/SaltedVendorGate.ts';
 export * from './urlGuard.ts';

@@ -28,16 +28,17 @@ TypeScript runs directly on Node ≥ 22.23 (type stripping), imports use explici
 
 | Layer | Path | What it is |
 |---|---|---|
-| Client / dashboard | `web/` | Vite 8 + React 19 + Tailwind 4 + Lucide. **Read-only developer portal**: Overview, local rule Playground, Proofs explorer with inspector drawer, Docs, ⌘K quick-jump (reads `deployments/*.json`, `docs/TESTNET_BENCHMARKS.md`, `.env.example` names). No wallet, no admin actions. |
+| Client / dashboard | `web/` | Vite 8 + React 19 + Tailwind 4. **Read-only developer portal**: Overview, local rule Playground, Proofs explorer with inspector drawer, Docs, ⌘K quick-jump (reads `deployments/*.json`, `docs/TESTNET_BENCHMARKS.md`, `.env.example` names). No wallet, no admin actions. |
 | Middleware / MCP | `packages/mcp` (`kerb-mcp`) | stdio MCP server, 2 tools: `kerb_spend_b402`, `kerb_status`, plus `kerb_open_escrow` only when `KERB_ESCROW_GATEWAY` is set. Strict Zod outputs. |
-| | `packages/adapter` (`@kerb/bnb-adapter`) | Agent SDK: b402 pay flow (`agent.ts`, `b402.ts`), `urlGuard.ts`, `priceGuard.ts`, `nonceQueue.ts`, `vendorBook.ts` (salts), `store.ts`, Zama encrypt (`crypto.ts`), generated ABIs in `src/abi/`. |
-| | `packages/api` (`@kerb/api`) | Owner self-hosted watcher: decrypts frozen/paused flags, escalations, SSE. Holds the owner-viewer key. Never runs in the agent process. Entry `src/main.ts` (`npm run api`); logic tested in `test/12-integration.test.ts`. |
+| | `packages/adapter` (`@kerb/bnb-adapter`) | Agent SDK: b402 pay flow (`agent.ts`, `b402.ts`), `config.ts`, `escalation.ts`, `paymaster.ts`, `urlGuard.ts`, `priceGuard.ts`, `nonceQueue.ts`, `vendorBook.ts` (salts), `store.ts`, Zama encrypt (`crypto.ts`), generated ABIs in `src/abi/`. |
+| | `packages/api` (`@kerb/api`) | Owner self-hosted watcher: decrypts frozen/paused flags, escalations, SSE. Holds the owner-viewer key. Never runs in the agent process. Entry `src/main.ts` (`npm run api`); logic tested in `test/12-integration.test.ts`, `test/13-escalation.test.ts`, `test/14-admin-relay.test.ts`. |
 | On-chain | `contracts/KerbVault.sol` | Vault: encrypted `euint64` per-tx cap, daily budget, spent counter; `ebool` frozen/softPaused latches; ERC-7984 `confidentialTransfer`. |
 | | `contracts/gates/SaltedVendorGate.sol` | O(1) allowlist of `keccak256(abi.encode(k, recipient, catId, salt))` commitments per `policyRoot`. |
 | | `contracts/auth/RIP7212PasskeyVerifier.sol` | OZ `WebAuthn.verify` + rpIdHash + `"origin":"…"` field check. |
 | | `contracts/interfaces/`, `contracts/test/` | `IVendorGate`, `IPasskeyVerifier`; test-only `MockConfidentialUSDC`, `MaliciousGates`. |
-| Ops | `scripts/` | `probe-testnet`, `deploy-bsc-testnet`, `demo-unprotected-vs-kerb`, `preflight-redeploy`, `verify-bsc-testnet`, `export-abi`; shared `scripts/lib/live.ts`, `scripts/lib/webauthn.ts`. |
-| Records | `deployments/` | `bsc-testnet.json` (live addresses), `bsc-testnet-proof.json` (demo proof), `bsc-testnet-probe.json`, superseded `bsc-testnet.2026-12-17.json`, `verify/` (BscScan standard-JSON inputs). |
+| Ops | `scripts/` | `probe-testnet`, `deploy-bsc-testnet`, `deploy-gateway-testnet`, `demo-unprotected-vs-kerb`, `smoke-escrow-testnet`, `preflight-redeploy`, `verify-bsc-testnet`, `export-abi`, `admin`; shared `scripts/lib/live.ts`, `scripts/lib/webauthn.ts`. |
+| Records | `deployments/` | `bsc-testnet.json` (live addresses), `bsc-testnet-gateway.json`, `bsc-testnet-proof.json` (demo proof), `bsc-testnet-smoke.json`, `bsc-testnet-probe.json`, superseded `bsc-testnet.2026-12-17.json`, `verify/` (BscScan standard-JSON inputs). |
+| Tests | `test/` | Contract suites `01`..`07` (including `07-gateway.test.ts`); off-chain/MCP/API/E2E suites `10`..`16` (`10-adapter-unit`, `11-mcp-zero-leak`, `12-integration`, `13-escalation`, `14-admin-relay`, `15-config-paymaster`, `16-escrow-e2e`). |
 
 ### Live on chain 97 (verified on BscScan, deployed 2026-12-18; source: `deployments/bsc-testnet.json`)
 
