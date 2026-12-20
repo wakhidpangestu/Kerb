@@ -1,6 +1,6 @@
 # Kerb web (read-only proof viewer)
 
-Vite + React + TypeScript + Tailwind + Lucide. It displays the live chain 97 proof run and gateway smoke run straight from `../deployments/bsc-testnet.json`, `../deployments/bsc-testnet-gateway.json`, `../deployments/bsc-testnet-proof.json`, `../deployments/bsc-testnet-smoke.json`, and `../docs/TESTNET_BENCHMARKS.md`. No metric is typed by hand, and the app holds no key, token or `.env` value.
+Vite + React + TypeScript + Tailwind + inlined Phosphor SVG icons. It displays the live chain 97 proof run and gateway smoke run straight from `../deployments/bsc-testnet.json`, `../deployments/bsc-testnet-gateway.json`, `../deployments/bsc-testnet-proof.json`, `../deployments/bsc-testnet-smoke.json`, and `../docs/TESTNET_BENCHMARKS.md`. No metric is typed by hand, and the app holds no key, token or `.env` value.
 
 ```bash
 cd web
@@ -15,7 +15,7 @@ Optional live events: run the owner's self-hosted `packages/api`, then start the
 - If the API is not running, the app shows the static proof.
 
 Safety:
-- The dev server may read only `web/`, `deployments/` and `docs/TESTNET_BENCHMARKS.md` (plus `docs/phase2-test-output.txt` and `.env.example`), never the repo root.
+- The dev server may read only `web/`, the four public JSON files in `deployments/`, `docs/TESTNET_BENCHMARKS.md` and `.env.example`, never the repo root.
 - Only `KERB_PUBLIC_*` env vars could reach the bundle.
 - Untrusted strings are rendered as React-escaped text.
 - `ConfidentialKerbGateway` is deployed and verified on chain 97; `kerb_open_escrow` is registered only when the MCP server is configured with `KERB_ESCROW_GATEWAY` and `KERB_ESCROW_COMPARTMENT`.

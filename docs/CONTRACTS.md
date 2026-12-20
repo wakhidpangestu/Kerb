@@ -21,7 +21,7 @@ Fixed (tumbling) epoch of `EPOCH_DURATION = 86400 s`, not a sliding window. A co
 1. Plaintext fast-fail on public inputs (emergency pause, signer, nonce, cooldown, limits on public fields).
 2. Epoch rollover.
 3. Public vendor gate, bounded gas and non-reverting. `vZk` is public, so branching on it reveals nothing new. A false answer is a hard violation: freeze, no transfer, no revert, and `settledHandle = bytes32(0)`.
-4. Encrypted policy circuit with `FHE.select` only (no branching on ciphertexts), then the ERC-7984 transfer, ACL grants and one `SpendAttempt` event for every outcome.
+4. Encrypted policy circuit with `FHE.select` only (no branching on ciphertexts), then the ERC-7984 transfer, ACL grants and one `SpendSettled` event for every outcome.
 
 - **Hard violation** (amount > L_tx, or vendor gate false) latches `encFrozen` until a passkey `unfreezeSession`.
 - **Soft violation** (within L_tx but S_k + amount > L_day, or uint64 overflow) latches `encSoftPaused` for the rest of the current epoch only.
@@ -30,7 +30,7 @@ Fixed (tumbling) epoch of `EPOCH_DURATION = 86400 s`, not a sliding window. A co
 
 ### Admin (passkey) actions
 
-`configureSession`, `setVendorCommitments`, `unfreezeSession`, `setEmergencyPause`, `grantAuditorAccess`, `rotatePasskey`. Each signs `adminChallenge(...)`, which binds the action, the vault, the chain, a nonce and the encrypted input handles, so a relayer or the agent cannot swap ciphertexts under a valid signature. Used challenge hashes are recorded in `usedChallengeHashes`.
+`configureSession`, `setVendorCommitments`, `unfreezeSession`, `setEmergencyPause`, `grantAuditorAccess`, `rotatePasskey`. Each signs `adminChallenge(...)`, which binds the action, the vault, the chain, a nonce and the encrypted input handles, so a relayer or the agent cannot swap ciphertexts under a valid signature. Admin replay is prevented by the monotonically increasing `adminNonce` incremented on each verified call (while `spend()` records used `h402` hashes in `usedChallengeHashes`).
 
 `depositTreasury` credits the amount the token reports as transferred (an encrypted 0 if the sender could not pay), never the requested amount. The sender must first call `TOKEN.setOperator(vault, until)`.
 

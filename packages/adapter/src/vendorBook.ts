@@ -33,14 +33,16 @@ export class VendorBook {
 
   add(e: VendorEntry): void {
     if (!/^0x[0-9a-fA-F]{64}$/.test(e.salt)) throw new Error('salt must be 32 bytes hex');
+    if (!Number.isInteger(e.catId) || e.catId < 0 || e.catId > 0xffffffff) throw new Error('catId must be uint32');
     const entry: VendorEntry = { ...e, recipient: getAddress(e.recipient) };
     if (e.origins !== undefined) entry.origins = VendorBook.normalizeOrigins(e.origins);
     this.byKey.set(VendorBook.key(e.recipient, e.catId), entry);
   }
 
-  /** True when every entry lists origins (required by profiles with requireVendorOrigins). */
-  allHaveOrigins(): boolean {
-    return [...this.byKey.values()].every((e) => e.origins !== undefined);
+  /** True when every non-excluded entry lists origins (required by profiles with requireVendorOrigins). */
+  allHaveOrigins(excludeAddresses?: readonly Address[]): boolean {
+    const skip = new Set((excludeAddresses ?? []).map((a) => a.toLowerCase()));
+    return [...this.byKey.values()].every((e) => skip.has(e.recipient.toLowerCase()) || e.origins !== undefined);
   }
 
   get size(): number {

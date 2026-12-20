@@ -18,10 +18,18 @@ export type Page = 'overview' | 'playground' | 'proofs' | 'docs';
 export type Route = { page: Page; sub?: string };
 const PAGES: readonly Page[] = ['overview', 'playground', 'proofs', 'docs'];
 
+function safeDecode(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
+
 function parse(pathname: string): Route {
   const [p, sub] = pathname.replace(/^\/+/, '').split('/');
   const page = PAGES.includes(p as Page) ? (p as Page) : 'overview';
-  return sub ? { page, sub: decodeURIComponent(sub) } : { page };
+  return sub ? { page, sub: safeDecode(sub) } : { page };
 }
 
 export function useRoute(): Route {
@@ -47,7 +55,7 @@ export function useRoute(): Route {
       e.preventDefault();
       go(
         url.pathname.split('/')[1] as Page,
-        url.pathname.split('/')[2] && decodeURIComponent(url.pathname.split('/')[2]),
+        url.pathname.split('/')[2] && safeDecode(url.pathname.split('/')[2]),
       );
     };
     document.addEventListener('click', click);

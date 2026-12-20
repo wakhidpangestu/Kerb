@@ -18,9 +18,10 @@ and the local suite runs on a cleartext FHEVM mock. Numbers come from
 | KerbVault | [`0xcdb052b0ca06154ca71a26837df208ebecff8bcc`](https://testnet.bscscan.com/address/0xcdb052b0ca06154ca71a26837df208ebecff8bcc#code) | Encrypted per-tx cap, daily budget and spent counter (`euint64`), frozen / soft-paused latches (`ebool`). Over-limit spends move an encrypted 0 and latch the session. |
 | RIP7212PasskeyVerifier | [`0xed38c8a7b8a01c59de70f095170133e9e8226767`](https://testnet.bscscan.com/address/0xed38c8a7b8a01c59de70f095170133e9e8226767#code) | WebAuthn Passkey check through the RIP-7212 P-256 precompile (`0x100`), pinned to rpId and origin. Signs `KerbVault.adminChallenge` (domain, chainId, vault, selector, admin nonce, params). |
 | SaltedVendorGate | [`0xb7f14c36983e702a3460f3f52f1e15bbd30315af`](https://testnet.bscscan.com/address/0xb7f14c36983e702a3460f3f52f1e15bbd30315af#code) | O(1) allowlist of salted vendor commitments `keccak256(k, recipient, catId, salt)`. Replay is blocked in the vault by session nonce, deadline, cooldown and a used-`h402` map. |
+| ConfidentialKerbGateway | [`0xe32685e3fe64fcafe73da58de81ffe873260d019`](https://testnet.bscscan.com/address/0xe32685e3fe64fcafe73da58de81ffe873260d019#code) | Pay-on-delivery escrow compartment gateway; holds escrowed `cUSDCMock` until agent/Passkey release or expiry/Passkey refund. |
 
 Token: cUSDCMock `0xbD875FBC6048461f703691793049Da082CeF9e78` (Zama registry). Deploy txs and gas:
-[`deployments/bsc-testnet.json`](deployments/bsc-testnet.json). The superseded 2026-12-17 deployment record is
+[`deployments/bsc-testnet.json`](deployments/bsc-testnet.json) and [`deployments/bsc-testnet-gateway.json`](deployments/bsc-testnet-gateway.json). The superseded 2026-12-17 deployment record is
 preserved in git history.
 
 Off-chain pieces in this repo:
@@ -147,5 +148,9 @@ Live smoke run on chain 97 (2026-12-19, 8/8 checks): [`deployments/bsc-testnet-s
 | `scripts/` | probe, deploy, gateway deploy, escrow smoke, before/after demo, admin CLI, preflight, BscScan verify, ABI export |
 | `test/` | `01`–`07` contracts/gateway, `10`–`16` adapter/MCP/API/escalation/paymaster/E2E, shared `helpers.ts` |
 | `deployments/` | live Chain 97 addresses, gateway record, proof and smoke JSONs, BscScan verification inputs |
-| `docs/` | [`CONTRACTS.md`](docs/CONTRACTS.md), [`AUDIT_SELF_REVIEW.md`](docs/AUDIT_SELF_REVIEW.md), [`TESTNET_BENCHMARKS.md`](docs/TESTNET_BENCHMARKS.md), `phase2-test-output.txt` (raw input bundled by `web/`) |
+| `docs/` | [`CONTRACTS.md`](docs/CONTRACTS.md), [`AUDIT_SELF_REVIEW.md`](docs/AUDIT_SELF_REVIEW.md), [`TESTNET_BENCHMARKS.md`](docs/TESTNET_BENCHMARKS.md), `phase2-test-output.txt` (recorded Phase 2 mock-test output) |
 | `web/` | read-only proof viewer (standalone lockfile) |
+
+## License and third-party notices
+
+MIT License; see [`LICENSE`](LICENSE). The proof viewer includes MIT-licensed Phosphor icons (`web/src/icons.tsx`), CC0 Simple Icons marks, and third-party brand SVGs in `web/public/logos/` and `web/src/logos.tsx` that remain trademarks of their respective owners.

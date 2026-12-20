@@ -1,8 +1,8 @@
 # Kerb self-review (Phase 4)
 
-Scope: the code at commit `e4de5a5` and the live BSC Testnet (chain 97) run of 2026-12-17. Evidence: `deployments/bsc-testnet-proof.json`, `docs/TESTNET_BENCHMARKS.md`, and the local suite (66/66 passing at the time). This is a self-review by the builder, not a third-party audit.
+Scope: the verified BSC Testnet (chain 97) deployment and proof run of 2026-12-18 (commit `92492fa`), plus the 2026-12-19 `ConfidentialKerbGateway` addition (`14d91cc` / `797af33`) and off-chain audit pass (`0bc69ed`, current baseline `4752ad2`). Evidence: `deployments/bsc-testnet-proof.json`, `deployments/bsc-testnet-smoke.json`, `docs/TESTNET_BENCHMARKS.md`, and the local Hardhat suite (66/66 passing at the 2026-12-18 deployment; 124 passing on current `master`). This is a self-review by the builder, not a third-party audit.
 
-Deployed: KerbVault `0xcdb052b0ca06154ca71a26837df208ebecff8bcc`, RIP7212PasskeyVerifier `0xed38c8a7b8a01c59de70f095170133e9e8226767`, SaltedVendorGate `0xb7f14c36983e702a3460f3f52f1e15bbd30315af`.
+Deployed: KerbVault `0xcdb052b0ca06154ca71a26837df208ebecff8bcc`, RIP7212PasskeyVerifier `0xed38c8a7b8a01c59de70f095170133e9e8226767`, SaltedVendorGate `0xb7f14c36983e702a3460f3f52f1e15bbd30315af`, ConfidentialKerbGateway `0xe32685e3fe64fcafe73da58de81ffe873260d019` (added 2026-12-19).
 
 ## 1. Phase 3 guards
 
@@ -30,11 +30,11 @@ Deployed: KerbVault `0xcdb052b0ca06154ca71a26837df208ebecff8bcc`, RIP7212Passkey
 
 | Property | Tx |
 |---|---|
-| Over-limit spend does not settle and hard-freezes the compartment | [0x4d6a…55e3](https://testnet.bscscan.com/tx/0x4d6a4586a121fa5d4fad7beba3aa5e675aec784c4b0110e296495db6fd4155e3) |
-| Forged-salt drain does not revert and moves nothing | [0xc356…4b4d](https://testnet.bscscan.com/tx/0xc3568d5998af15c3ccb82de9c50f5505b60072279697b0ddaf0e551b32a74b4d) |
-| Compartments are isolated (k2 settles while k1 is frozen) | [0x8522…bdd9](https://testnet.bscscan.com/tx/0x85225cd8e79a8231f445c5083d647ffd102f126e227c90e55df9ad2765a0bdd9) |
-| Soft cap pauses without freezing | [0x1d18…b23a](https://testnet.bscscan.com/tx/0x1d18108debcb74251b6be7278a5b8c94967e849a89e2af2ebd148a0c2843b23a) |
-| Only the Passkey unfreezes (RIP-7212 `0x100`) | [0x5b83…e7da](https://testnet.bscscan.com/tx/0x5b83d38835f1f4a45d256b01257cce2852fa5f1dec68971b08b2f2091f3fe7da) |
+| Over-limit spend does not settle and hard-freezes the compartment | [0x1a8c…a288](https://testnet.bscscan.com/tx/0x1a8ca23725d1dffb062689c576dcd425d9ee8ec025e2a04235257c8e3ae5a288) |
+| Forged-salt drain does not revert and moves nothing | [0xc1ad…91af](https://testnet.bscscan.com/tx/0xc1ad8356fb3057a33482e4c9a0adeb19ef43e77764f50c95dc1100ba24aa91af) |
+| Compartments are isolated (k2 settles while k1 is frozen) | [0xcbb6…343e](https://testnet.bscscan.com/tx/0xcbb6888df2fc9710549291741e1b24b1ff48d9adc19773e7f9dab602110e343e) |
+| Soft cap pauses without freezing | [0xf63d…a9c2](https://testnet.bscscan.com/tx/0xf63db534da99bc2413f488390a739dacf8c0deb441c132d15c2f0821f758a9c2) |
+| Only the Passkey unfreezes (RIP-7212 `0x100`) | [0xbb0d…37d4](https://testnet.bscscan.com/tx/0xbb0dc429bfcb9f277652d3c9424cb618cfbaad9ba4263c856345bfe9eaf237d4) |
 
 ## 4. Honest limits and open findings
 
@@ -77,7 +77,7 @@ Build settings: `viaIR: true`, optimizer on (800 runs, so the Yul optimizer runs
 
 ## 6. Audit pass 2026-12-19: findings and fixes (off-chain)
 
-A read-only review of master `10bfaaa`, then fixes on branch `audit/2026-12-19-fixes`. Contracts were reviewed and not changed: no redeploy, no ABI change. The suite went from 101 to 111 passing (mock FHEVM, no network).
+A read-only review of master `797af33`, then fixes landed in `0bc69ed` (from branch `audit/2026-12-19-fixes`). Contracts were reviewed and not changed: no redeploy, no ABI change. The local Hardhat suite stands at 124 passing (mock FHEVM, no network).
 
 | ID | Finding | Severity | Fix | Test |
 |---|---|---|---|---|

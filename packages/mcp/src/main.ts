@@ -25,7 +25,7 @@ import { createKerbMcpServer } from './server.ts';
 
 // kerb-mcp is agent-side. It must never hold the owner's key, the owner's decrypt permit, or other parties' keys.
 // If the launching environment carries them (e.g. a shared .env), drop them before anything else runs.
-const FOREIGN_SECRETS = ['OWNER_VIEWER_PRIVATE_KEY', 'OWNER_PRIVATE_KEY', 'DEPLOYER_PRIVATE_KEY', 'MERCHANT_PRIVATE_KEY', 'OWNER_API_TOKEN', 'KERB_ADMIN_RELAYER_PRIVATE_KEY'];
+const FOREIGN_SECRETS = ['OWNER_VIEWER_PRIVATE_KEY', 'OWNER_PRIVATE_KEY', 'DEPLOYER_PRIVATE_KEY', 'MERCHANT_PRIVATE_KEY', 'OWNER_API_TOKEN', 'KERB_ADMIN_RELAYER_PRIVATE_KEY', 'ESCALATION_WEBHOOK_SECRET', 'BSCSCAN_API_KEY', 'ETHERSCAN_API_KEY'];
 for (const k of FOREIGN_SECRETS) delete process.env[k];
 
 function need(name: string): string {
@@ -36,7 +36,13 @@ function need(name: string): string {
 
 // KERB_PROFILE (retail | enterprise) is enforced here; a violation stops startup and names the rule, not the value.
 const cfg = resolveAgentSettings(process.env, zamaBscTestnet.network);
-const account = privateKeyToAccount(need('AGENT_PRIVATE_KEY') as Hex);
+const agentKey = need('AGENT_PRIVATE_KEY');
+if (!/^0x[0-9a-fA-F]{64}$/.test(agentKey)) throw new Error('malformed AGENT_PRIVATE_KEY (value not shown)');
+const vault = need('KERB_VAULT_ADDRESS');
+if (!/^0x[0-9a-fA-F]{40}$/.test(vault)) throw new Error('KERB_VAULT_ADDRESS must be an address');
+const compartment = need('KERB_COMPARTMENT');
+if (!/^0x[0-9a-fA-F]{64}$/.test(compartment)) throw new Error('KERB_COMPARTMENT must be bytes32');
+const account = privateKeyToAccount(agentKey as Hex);
 const transport = rpcTransport(cfg.rpcUrls);
 const publicClient = createPublicClient({ chain: bscTestnet, transport });
 const walletClient = createWalletClient({ account, chain: bscTestnet, transport });
@@ -63,11 +69,11 @@ if (escrowCompartment && !/^0x[0-9a-fA-F]{64}$/.test(escrowCompartment)) throw n
 
 const vendors = await VendorBook.fromFile(need('KERB_VENDOR_BOOK'));
 // enterprise: every vendor entry must name the origins it serves invoices from (stops off-origin invoices)
-checkVendorBook(cfg.profile, vendors);
+checkVendorBook(cfg.profile, vendors, escrowGateway ? [escrowGateway as Address] : undefined);
 const store = await JsonStore.open(process.env.KERB_STORE_FILE ?? '.kerb/adapter-store.json');
 const agent = new KerbAgent({
-  vault: need('KERB_VAULT_ADDRESS') as Address,
-  compartment: need('KERB_COMPARTMENT') as Hex,
+  vault: vault as Address,
+  compartment: compartment as Hex,
   publicClient,
   walletClient,
   encryptor: zamaEncryptor(sdk as unknown as ZamaSdkLike),
@@ -87,7 +93,7 @@ const agent = new KerbAgent({
 });
 
 const server = createKerbMcpServer({
-  compartment: need('KERB_COMPARTMENT') as Hex,
+  compartment: compartment as Hex,
   payB402: (u, p, m) => agent.payB402(u, p, m),
   status: () => agent.status(),
   ...(agent.hasEscrow ? { openEscrowB402: (u: string, p: Hex, m: bigint) => agent.openEscrowB402(u, p, m) } : {}),
@@ -103,13 +109,18 @@ console.error(
 if (cfg.warmup) {
   const t0 = performance.now();
   void sdk
-    .encrypt({ values: [{ value: 0n, type: 'euint64' }], contractAddress: need('KERB_VAULT_ADDRESS') as Address, userAddress: account.address })
+    .encrypt({ values: [{ value: 0n, type: 'euint64' }], contractAddress: vault as Address, userAddress: account.address })
     .then(
       () => console.error(`[kerb-mcp] FHE key material ready in ${Math.round(performance.now() - t0)} ms`),
       (e: unknown) => console.error('[kerb-mcp] warm-up failed (first spend will retry the download)', e instanceof Error ? redactUrls(e.message) : ''),
     );
 }
-process.on('SIGTERM', () => {
+let stopping = false;
+const stop = () => {
+  if (stopping) return;
+  stopping = true;
   sdk.terminate();
   process.exit(0);
-});
+};
+process.on('SIGTERM', stop);
+process.on('SIGINT', stop);

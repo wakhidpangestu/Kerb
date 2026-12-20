@@ -1,6 +1,5 @@
 // Single source of truth: the files the live Chain 97 run wrote. Nothing here is a hand-typed metric.
 import benchmarksMd from '../../docs/TESTNET_BENCHMARKS.md?raw';
-import mockTestOutput from '../../docs/phase2-test-output.txt?raw';
 import deployment from '../../deployments/bsc-testnet.json';
 import gatewayDeployment from '../../deployments/bsc-testnet-gateway.json';
 import proof from '../../deployments/bsc-testnet-proof.json';
@@ -158,10 +157,6 @@ export const maxGas = ledger.reduce((m, r) => (BigInt(r.gasUsed) > m ? BigInt(r.
 export const adapterRefusal = checks.find((c) => c.name.includes('adapter refuses attacker vendor'));
 export const mcpSpend = checks.find((c) => c.name.includes('kerb_spend_b402 SETTLED'));
 export const mcpTools = checks.find((c) => c.tools)?.tools ?? [];
-
-// --- cleartext-mock gas spread, as printed by test/05-gas-symmetry in the committed local test output
-const spread = mockTestOutput.match(/max-min spread \(mock[^)]*\)\s*=\s*(\d+) gas/);
-export const mockSpreadGas = spread ? BigInt(spread[1]) : undefined;
 
 // --- latency ranges by kind
 const rangeOf = (xs: number[]) => (xs.length ? ([Math.min(...xs), Math.max(...xs)] as const) : undefined);

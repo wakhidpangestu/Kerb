@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
@@ -53,6 +53,20 @@ void describe('adapter: zero-secret store', function () {
     const again = await JsonStore.open(file);
     assert.equal(again.spends.length, 1);
   });
+  void it('serializes concurrent flushes with unique temp files and leaves no .tmp artifacts', async function () {
+    const dir = await mkdtemp(join(tmpdir(), 'kerb-conc-'));
+    const file = join(dir, 'store.json');
+    const s = await JsonStore.open(file);
+    await Promise.all(
+      Array.from({ length: 12 }, (_, i) =>
+        s.addSpend({ reqId: `r-${i}`, createdAt: 'now', url: 'https://x/y', purposeHash: '0x00', status: 'SETTLED' }),
+      ),
+    );
+    const again = await JsonStore.open(file);
+    assert.equal(again.spends.length, 12);
+    const files = await readdir(dir);
+    assert.deepEqual(files, ['store.json']);
+  });
 });
 
 void describe('adapter: serialized per-wallet queue', function () {
@@ -80,8 +94,17 @@ void describe('adapter: b402 invoice + vendor book', function () {
   void it('parses only well-formed invoices', function () {
     const good = { invoiceId: `0x${'11'.repeat(32)}`, price: '10', recipient: `0x${'22'.repeat(20)}`, catId: 1, chainId: 97 };
     assert.equal(parseInvoice(good).price, '10');
+    assert.equal(parseInvoice({ ...good, price: '18446744073709551615', catId: 0xffffffff }).catId, 0xffffffff);
     assert.throws(() => parseInvoice({ ...good, price: '-1' }));
     assert.throws(() => parseInvoice({ ...good, price: '1e9' }));
+    assert.throws(() => parseInvoice({ ...good, price: '18446744073709551616' }));
+    assert.throws(() => parseInvoice({ ...good, catId: -1 }));
+    assert.throws(() => parseInvoice({ ...good, catId: 1.5 }));
+    assert.throws(() => parseInvoice({ ...good, catId: 0x100000000 }));
+    assert.throws(() => parseInvoice({ ...good, chainId: 0 }));
+    assert.throws(() => parseInvoice({ ...good, chainId: -1 }));
+    assert.throws(() => parseInvoice({ ...good, chainId: 1.5 }));
+    assert.throws(() => parseInvoice({ ...good, chainId: Number.MAX_SAFE_INTEGER + 1 }));
     assert.throws(() => parseInvoice({ ...good, invoiceId: '0x12' }));
   });
   void it('vendor book rejects non-32-byte salts and is case-insensitive on recipient', function () {
@@ -97,6 +120,9 @@ void describe('adapter: b402 invoice + vendor book', function () {
     }
     assert.ok(b.get(r.toUpperCase().replace('0X', '0x') as `0x${string}`, 1));
     assert.throws(() => b.add({ recipient: r, catId: 2, salt: '0x01' }));
+    for (const badCat of [-1, 1.5, 0x100000000, Number.NaN]) {
+      assert.throws(() => b.add({ recipient: r, catId: badCat, salt: `0x${'01'.repeat(32)}` }), /catId/);
+    }
   });
 });
 

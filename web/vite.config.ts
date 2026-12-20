@@ -21,8 +21,32 @@ export default defineConfig({
     host: 'localhost',
     port: 5173,
     strictPort: true,
-    proxy: apiTarget ? { '/kerb-api': { target: apiTarget, changeOrigin: true, rewrite: (p) => p.replace(/^\/kerb-api/, '') } } : undefined,
-    fs: { strict: true, allow: [here('.'), here('../deployments'), here('../docs/TESTNET_BENCHMARKS.md'), here('../docs/phase2-test-output.txt'), here('../.env.example')] },
+    proxy: apiTarget
+      ? {
+          '/kerb-api/health': {
+            target: apiTarget,
+            changeOrigin: true,
+            rewrite: (p) => p.replace(/^\/kerb-api/, ''),
+          },
+          '/kerb-api/api/trace/recent': {
+            target: apiTarget,
+            changeOrigin: true,
+            rewrite: (p) => p.replace(/^\/kerb-api/, ''),
+          },
+        }
+      : undefined,
+    fs: {
+      strict: true,
+      allow: [
+        here('.'),
+        here('../deployments/bsc-testnet.json'),
+        here('../deployments/bsc-testnet-gateway.json'),
+        here('../deployments/bsc-testnet-proof.json'),
+        here('../deployments/bsc-testnet-smoke.json'),
+        here('../docs/TESTNET_BENCHMARKS.md'),
+        here('../.env.example'),
+      ],
+    },
   },
   preview: { host: 'localhost', port: 5173, strictPort: true },
 });

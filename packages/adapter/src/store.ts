@@ -1,5 +1,10 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
+
+import { SerialQueue } from './nonceQueue.ts';
+
+const storeQueue = new SerialQueue();
 
 /**
  * Zero-secret JSON store for the adapter's spend log and price-guard state.
@@ -73,12 +78,20 @@ export class JsonStore {
     await this.flush();
   }
 
-  private async flush(): Promise<void> {
-    if (!this.file) return;
-    assertNoSecrets(this.data);
-    await mkdir(dirname(this.file), { recursive: true });
-    const tmp = `${this.file}.tmp`;
-    await writeFile(tmp, JSON.stringify(this.data, null, 2), { mode: 0o600 });
-    await rename(tmp, this.file);
+  private flush(): Promise<void> {
+    const file = this.file;
+    if (!file) return Promise.resolve();
+    return storeQueue.run(file, async () => {
+      assertNoSecrets(this.data);
+      await mkdir(dirname(file), { recursive: true });
+      const tmp = `${file}.${randomUUID()}.tmp`;
+      try {
+        await writeFile(tmp, JSON.stringify(this.data, null, 2), { mode: 0o600 });
+        await rename(tmp, file);
+      } catch (e) {
+        await unlink(tmp).catch(() => undefined);
+        throw e;
+      }
+    });
   }
 }

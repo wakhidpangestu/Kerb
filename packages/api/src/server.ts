@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 import { getAddress, type Address, type Hex, type PublicClient } from 'viem';
@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { KerbVaultAbi } from '../../adapter/src/abi/KerbVault.ts';
 import { redactUrls } from '../../adapter/src/config.ts';
 import type { Decryptor } from '../../adapter/src/crypto.ts';
+import { SerialQueue } from '../../adapter/src/nonceQueue.ts';
 import { AdminError, AdminOp, SubmitBody, type AdminRelay } from './admin.ts';
 
 export const EscalationBody = z
@@ -91,6 +92,13 @@ export interface KerbApiOptions {
 }
 
 const POLICY_KEYS = ['maxPerTx', 'dailyBudget', 'spentInWindow', 'frozen', 'softPaused'] as const;
+const MAX_RATE_KEYS = 10_000;
+
+class BodyTooLargeError extends Error {
+  constructor() {
+    super('body too large');
+  }
+}
 
 /**
  * Lightweight Kerb API:
@@ -112,11 +120,26 @@ export class KerbApi {
   private nextBlock: bigint;
   private readonly hosts: Set<string>;
   private readonly rateHits = new Map<string, { count: number; resetAt: number }>();
+  private readonly persistQueue = new SerialQueue();
+  private syncInFlight: Promise<number> | undefined;
   private timer: NodeJS.Timeout | undefined;
   private server: Server | undefined;
   private readonly log: (msg: string, detail?: string) => void;
 
   constructor(o: KerbApiOptions) {
+    if (o.maxRequestsPerMinute !== undefined && (!Number.isFinite(o.maxRequestsPerMinute) || o.maxRequestsPerMinute <= 0)) {
+      throw new Error('maxRequestsPerMinute must be a positive finite number');
+    }
+    if (o.webhookUrl !== undefined) {
+      let u: URL;
+      try {
+        u = new URL(o.webhookUrl);
+      } catch {
+        throw new Error('webhookUrl must be a valid http(s) URL');
+      }
+      if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error('webhookUrl must be http(s)');
+      if (u.username || u.password) throw new Error('webhookUrl must not carry credentials');
+    }
     this.o = o;
     this.nextBlock = o.fromBlock ?? 0n;
     this.hosts = new Set(['127.0.0.1', 'localhost', '[::1]']);
@@ -129,13 +152,19 @@ export class KerbApi {
 
   private rateAllowed(req: IncomingMessage): boolean {
     const limit = this.o.maxRequestsPerMinute ?? 120;
-    if (limit <= 0) return true;
     const now = Date.now();
     const key = req.socket.remoteAddress ?? 'unknown';
     const cur = this.rateHits.get(key);
     if (!cur || now >= cur.resetAt) {
+      if (cur) this.rateHits.delete(key);
       if (this.rateHits.size > 1000) {
         for (const [k, v] of this.rateHits) if (now >= v.resetAt) this.rateHits.delete(k);
+      }
+      if (this.rateHits.size >= MAX_RATE_KEYS) {
+        for (const k of this.rateHits.keys()) {
+          this.rateHits.delete(k);
+          if (this.rateHits.size < MAX_RATE_KEYS) break;
+        }
       }
       this.rateHits.set(key, { count: 1, resetAt: now + 60_000 });
       return true;
@@ -156,7 +185,16 @@ export class KerbApi {
   }
 
   /** Pull new vault logs since the last sync in bounded chunks. Deterministic, used by the poller and by tests. */
-  async sync(): Promise<number> {
+  sync(): Promise<number> {
+    if (this.syncInFlight) return this.syncInFlight;
+    const p = this.runSync().finally(() => {
+      if (this.syncInFlight === p) this.syncInFlight = undefined;
+    });
+    this.syncInFlight = p;
+    return p;
+  }
+
+  private async runSync(): Promise<number> {
     const latest = await this.o.publicClient.getBlockNumber();
     if (latest < this.nextBlock) return 0;
     const chunk = this.o.maxLogBlockRange ?? 5_000n;
@@ -232,16 +270,24 @@ export class KerbApi {
       if (typeof x?.id !== 'string' || typeof x.reason !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(String(x.compartment))) continue;
       this.escalations.push(x);
     }
+    if (this.escalations.length > 1000) this.escalations.splice(0, this.escalations.length - 1000);
     return this.escalations.length;
   }
 
-  private async persistEscalations() {
+  private persistEscalations(): Promise<void> {
     const file = this.o.escalationFile;
-    if (!file) return;
-    await mkdir(dirname(file), { recursive: true });
-    const tmp = `${file}.tmp`;
-    await writeFile(tmp, JSON.stringify(this.escalations.slice(-1000), null, 2), { mode: 0o600 });
-    await rename(tmp, file);
+    if (!file) return Promise.resolve();
+    return this.persistQueue.run(file, async () => {
+      await mkdir(dirname(file), { recursive: true });
+      const tmp = `${file}.${randomUUID()}.tmp`;
+      try {
+        await writeFile(tmp, JSON.stringify(this.escalations.slice(-1000), null, 2), { mode: 0o600 });
+        await rename(tmp, file);
+      } catch (e) {
+        await unlink(tmp).catch(() => undefined);
+        throw e;
+      }
+    });
   }
 
   async addEscalation(e: Omit<Escalation, 'id' | 'at'>) {
@@ -250,16 +296,26 @@ export class KerbApi {
     const full: Escalation = { id: randomUUID(), at: new Date().toISOString(), ...e };
     this.escalations.push(full);
     if (this.escalations.length > 1000) this.escalations.shift();
-    await this.persistEscalations().catch(() => undefined);
+    await this.persistEscalations().catch((err: unknown) => {
+      const msg = err instanceof Error ? redactUrls(err.message) : 'unknown error';
+      this.log('escalation persist failed', msg);
+    });
     if (this.o.webhookUrl) {
       const body = JSON.stringify({ type: 'KERB_APPROVAL_NEEDED', id: full.id, compartment: full.compartment, txHash: full.txHash });
-      await (this.o.fetchImpl ?? fetch)(this.o.webhookUrl, {
-        method: 'POST',
-        redirect: 'manual',
-        headers: { 'content-type': 'application/json', ...webhookSignature(this.o.webhookSecret, body) },
-        body,
-        signal: AbortSignal.timeout(5_000),
-      }).catch(() => undefined);
+      const origin = new URL(this.o.webhookUrl).origin;
+      try {
+        const r = await (this.o.fetchImpl ?? fetch)(this.o.webhookUrl, {
+          method: 'POST',
+          redirect: 'manual',
+          headers: { 'content-type': 'application/json', ...webhookSignature(this.o.webhookSecret, body) },
+          body,
+          signal: AbortSignal.timeout(5_000),
+        });
+        if (!r.ok) this.log('webhook failed', `${origin} HTTP ${r.status}`);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? redactUrls(err.message) : 'unknown error';
+        this.log('webhook failed', `${origin} ${msg}`);
+      }
     }
   }
 
@@ -318,26 +374,44 @@ export class KerbApi {
 
   private authed(req: IncomingMessage, token: string | undefined): boolean {
     if (!token) return false;
-    const got = Buffer.from((req.headers.authorization ?? '').replace(/^Bearer /, ''));
-    const want = Buffer.from(token);
-    return got.length === want.length && timingSafeEqual(got, want);
+    const auth = req.headers.authorization;
+    if (!auth || !auth.startsWith('Bearer ')) return false;
+    const got = createHash('sha256').update(auth.slice(7)).digest();
+    const want = createHash('sha256').update(token).digest();
+    return timingSafeEqual(got, want);
   }
 
   async handle(req: IncomingMessage, res: ServerResponse) {
-    const url = new URL(req.url ?? '/', 'http://localhost');
     const json = (code: number, body: unknown) => {
-      res.writeHead(code, { 'content-type': 'application/json' });
+      res.writeHead(code, {
+        'content-type': 'application/json',
+        'cache-control': 'no-store',
+        'x-content-type-options': 'nosniff',
+        'x-frame-options': 'DENY',
+      });
       res.end(JSON.stringify(body, (_, v) => (typeof v === 'bigint' ? v.toString() : v)));
     };
     try {
       if (!this.hostAllowed(req.headers.host)) return json(421, { error: 'host not allowed' });
       if (!this.rateAllowed(req)) return json(429, { error: 'rate limit' });
+      let url: URL;
+      try {
+        url = new URL(req.url ?? '/', 'http://localhost');
+      } catch (e) {
+        if (e instanceof TypeError) return json(400, { error: 'bad url' });
+        throw e;
+      }
       if (req.method === 'GET' && url.pathname === '/health') return json(200, { ok: true, vault: getAddress(this.o.vault) });
       if (req.method === 'GET' && url.pathname === '/api/trace/recent') return json(200, this.trace);
       if (req.method === 'GET' && url.pathname === '/api/trace') {
         const maxSse = this.o.maxSseClients ?? 32;
         if (this.sse.size >= maxSse) return json(503, { error: 'too many streams' });
-        res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
+        res.writeHead(200, {
+          'content-type': 'text/event-stream',
+          'cache-control': 'no-cache',
+          'x-content-type-options': 'nosniff',
+          connection: 'keep-alive',
+        });
         res.flushHeaders();
         for (const ev of this.trace) res.write(`id: ${ev.id}\nevent: kerb\ndata: ${JSON.stringify(ev)}\n\n`);
         this.sse.add(res);
@@ -362,7 +436,8 @@ export class KerbApi {
           let raw: unknown;
           try {
             raw = JSON.parse(await readBody(req));
-          } catch {
+          } catch (e) {
+            if (e instanceof BodyTooLargeError) return json(413, { error: 'body too large' });
             return json(400, { error: 'bad json' });
           }
           const parsed = EscalationBody.safeParse(raw);
@@ -392,7 +467,8 @@ export class KerbApi {
     let raw: unknown;
     try {
       raw = JSON.parse(await readBody(req, 65_536));
-    } catch {
+    } catch (e) {
+      if (e instanceof BodyTooLargeError) return json(413, { error: 'body too large' });
       return json(400, { error: 'bad json' });
     }
     if (path === '/api/admin/prepare') {
@@ -411,7 +487,11 @@ export class KerbApi {
   }
 
   listen(port: number, host = '127.0.0.1'): Promise<string> {
-    this.server = createServer((q, s) => void this.handle(q, s));
+    this.server = createServer((q, s) => {
+      void this.handle(q, s).catch(() => {
+        if (!s.headersSent) s.writeHead(500).end();
+      });
+    });
     this.timer = setInterval(
       () =>
         void this.sync().catch((e: unknown) => {
@@ -447,15 +527,33 @@ export function webhookSignature(secret: string | undefined, body: string, now =
 
 function readBody(req: IncomingMessage, limit = 16_384): Promise<string> {
   return new Promise((resolve, reject) => {
-    let s = '';
-    req.on('data', (c: Buffer) => {
-      s += c.toString();
-      if (s.length > limit) {
-        reject(new Error('body too large'));
-        req.destroy();
+    const chunks: Buffer[] = [];
+    let total = 0;
+    let settled = false;
+    const onData = (c: Buffer | string) => {
+      if (settled) return;
+      const buf = Buffer.isBuffer(c) ? c : Buffer.from(c);
+      if (total + buf.length > limit) {
+        settled = true;
+        chunks.length = 0;
+        req.off('data', onData);
+        req.resume();
+        reject(new BodyTooLargeError());
+        return;
       }
+      chunks.push(buf);
+      total += buf.length;
+    };
+    req.on('data', onData);
+    req.on('end', () => {
+      if (settled) return;
+      settled = true;
+      resolve(Buffer.concat(chunks, total).toString('utf8'));
     });
-    req.on('end', () => resolve(s));
-    req.on('error', reject);
+    req.on('error', (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    });
   });
 }

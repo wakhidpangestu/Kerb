@@ -198,12 +198,12 @@ export class KerbAgent {
   }
 
   /**
-   * Broadcast exactly one spend or escrow-open tx. With a paymaster that sponsors it: gasPrice 0, nonce from the
-   * paymaster, sent to the paymaster RPC. If that send fails the tx may still land, so it surfaces as TX_UNCONFIRMED
-   * (never re-sent, never re-paid from the agent key). Sponsorship is decided before anything is signed; if it is
-   * unavailable the agent pays its own gas, or with sponsorOnly the call is refused before any broadcast.
+   * Broadcast exactly one spend, escrow-open, or escrow-release tx. With a paymaster that sponsors it: gasPrice 0,
+   * nonce from the paymaster, sent to the paymaster RPC. If that send fails the tx may still land, so it surfaces as
+   * TX_UNCONFIRMED (never re-sent, never re-paid from the agent key). Sponsorship is decided before anything is
+   * signed; if it is unavailable the agent pays its own gas, or with sponsorOnly the call is refused before any broadcast.
    */
-  private async sendTx(tx: { to: Address; abi: typeof KerbVaultAbi | typeof ConfidentialKerbGatewayAbi; functionName: 'spend' | 'openEscrow'; args: readonly unknown[] }): Promise<Hex> {
+  private async sendTx(tx: { to: Address; abi: typeof KerbVaultAbi | typeof ConfidentialKerbGatewayAbi; functionName: 'spend' | 'openEscrow' | 'release'; args: readonly unknown[] }): Promise<Hex> {
     const wc = this.o.walletClient;
     const pm = this.o.paymaster;
     const selfPaid = () =>
@@ -213,7 +213,7 @@ export class KerbAgent {
     const data = encodeFunctionData({ abi: tx.abi, functionName: tx.functionName, args: tx.args as never } as never);
     let plan: { gas: bigint; nonce: number } | undefined;
     try {
-      const est = await this.o.publicClient.estimateGas({ account: wc.account.address, to: tx.to, data });
+      const est = await this.o.publicClient.estimateGas({ account: wc.account.address, to: tx.to, data, gasPrice: 0n });
       const gas = (est * 12n) / 10n; // FHE ops make gas vary a little between estimate and inclusion
       if (await pm.isSponsorable({ from: wc.account.address, to: tx.to, data, value: '0x0', gas: toHex(gas) })) {
         plan = { gas, nonce: await pm.nonce(wc.account.address) };
@@ -308,6 +308,7 @@ export class KerbAgent {
     }
     const verdict = this.o.priceGuard.check(endpoint, price, maxExpectedPrice);
     if (!verdict.ok) return await escalate(`PRICE_GUARD_${verdict.reason}`);
+    if (mode === 'escrow' && inv.recipient.toLowerCase() === this.o.escrow!.gateway.toLowerCase()) return await escalate('INVALID_MERCHANT');
     const vendor = this.o.vendors.get(inv.recipient, inv.catId);
     if (!vendor) return await escalate('UNKNOWN_VENDOR');
     // an invoice naming an allowlisted vendor is honoured only from that vendor's own origin(s), when the book lists them
@@ -366,6 +367,7 @@ export class KerbAgent {
   async openEscrowOnChain(p: { recipient: Address; catId: number; amount: bigint; h402: Hex }): Promise<{ txHash: Hex; amountHandle: Hex; escrowId: Hex }> {
     const esc = this.o.escrow;
     if (!esc) throw new KerbAdapterError('NO_ESCROW_GATEWAY');
+    if (p.recipient.toLowerCase() === esc.gateway.toLowerCase()) throw new KerbAdapterError('INVALID_MERCHANT');
     const merchant = this.o.vendors.get(p.recipient, p.catId);
     const gw = this.o.vendors.get(esc.gateway, p.catId);
     if (!merchant || !gw) throw new KerbAdapterError('UNKNOWN_VENDOR');
@@ -405,8 +407,12 @@ export class KerbAgent {
     const esc = this.o.escrow;
     if (!esc) throw new KerbAdapterError('NO_ESCROW_GATEWAY');
     return queue.run(this.account, async () => {
-      const wc = this.o.walletClient;
-      const txHash = await wc.writeContract({ address: esc.gateway, abi: ConfidentialKerbGatewayAbi, functionName: 'release', args: [escrowId], chain: wc.chain, account: wc.account });
+      const txHash = await this.sendTx({
+        to: esc.gateway,
+        abi: ConfidentialKerbGatewayAbi,
+        functionName: 'release',
+        args: [escrowId],
+      });
       const r = await this.o.publicClient.waitForTransactionReceipt({ hash: txHash, timeout: this.o.receiptTimeoutMs }).catch(() => undefined);
       if (!r || r.status !== 'success') throw new KerbAdapterError('RELEASE_FAILED', txHash);
       return txHash;

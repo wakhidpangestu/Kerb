@@ -12,6 +12,7 @@ export async function rpc<T>(method: string, params: unknown[], timeoutMs = 6000
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
     signal: AbortSignal.timeout(timeoutMs),
   });
+  if (!r.ok) throw new Error(`RPC HTTP ${r.status}`);
   const j = (await r.json()) as { result?: T; error?: { message: string } };
   if (j.error || j.result === undefined) throw new Error(j.error?.message ?? 'no result');
   return j.result;

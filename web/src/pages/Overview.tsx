@@ -1,9 +1,9 @@
 import { Fragment, useState, type CSSProperties, type ReactNode } from 'react';
 
 import { live, partial, roadmap } from '../content.ts';
-import { CHAIN_ID, checks, coldStart, contracts, findAfter, fmtGas, fmtS, metrics, mockSpreadGas } from '../data.ts';
+import { CHAIN_ID, checks, coldStart, contracts, findAfter, fmtGas, fmtS, metrics } from '../data.ts';
 import { BrandIcon, ZamaWordmark } from '../logos.tsx';
-import { ClawDots, ClawHalfDots, DotCorner, DotGrid, LogoDots } from '../halftone.tsx';
+import { ClawDots, ClawHalfDots, DotCorner, LogoDots } from '../halftone.tsx';
 import { useReveal, useScrollRef } from '../motion.ts';
 import { Architecture, Closing, Faq, Flow, Guards } from './OverviewMore.tsx';
 import { AddrLink, Cipher, CopyButton, Line, Mono, Segmented, StatusChip, StatusDot, TxLink, href } from '../ui.tsx';
@@ -198,15 +198,6 @@ function SectionHead({
 }
 
 function ProofBand() {
-  const settled = settledRow ? Number(settledRow.gasUsed) : 0;
-  const frozen = frozenRow ? Number(frozenRow.gasUsed) : 0;
-  const gate = gateRow ? Number(gateRow.gasUsed) : 0;
-  const max = Math.max(settled, frozen, gate) || 1;
-  const bars = [
-    { label: 'settled spend', gas: settled, row: settledRow, tone: 'bg-teal' },
-    { label: 'over-limit spend (blocked)', gas: frozen, row: frozenRow, tone: 'bg-ember' },
-    { label: 'vendor gate false (early exit)', gas: gate, row: gateRow, tone: 'bg-faint' },
-  ];
   const tiles = [
     {
       k: 'gas gap',

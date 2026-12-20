@@ -33,10 +33,19 @@ export const StatusOutput = z
   })
   .strict();
 
+const MAX_U64 = (1n << 64n) - 1n;
+
 export const SpendInput = {
   url: z.string().url().refine((u) => /^https?:\/\//.test(u), 'http(s) only'),
   purposeHash: z.string().regex(/^0x[0-9a-fA-F]{64}$/),
-  maxExpectedPrice: z.string().regex(/^[0-9]{1,20}$/, 'integer token base units as a string'),
+  maxExpectedPrice: z
+    .string()
+    .regex(/^[0-9]{1,20}$/, 'integer token base units as a string')
+    .refine((v) => {
+      if (!/^[0-9]{1,20}$/.test(v)) return false;
+      const n = BigInt(v);
+      return n >= 0n && n <= MAX_U64;
+    }, 'maxExpectedPrice exceeds uint64'),
 };
 
 export const StatusInput = {

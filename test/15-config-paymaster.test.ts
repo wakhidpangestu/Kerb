@@ -55,16 +55,23 @@ void describe('KERB_PROFILE and RPC failover', function () {
     assert.deepEqual(s.escalation, { apiUrl: 'http://127.0.0.1:8787', token: 't' });
   });
 
-  void it('enterprise requires origins on every vendor book entry; retail does not', function () {
+  void it('enterprise requires origins on every vendor book entry; retail does not; excludeAddresses skips escrow gateway (BE-03)', function () {
     const salt = `0x${'01'.repeat(32)}` as const;
     const r = `0x${'ab'.repeat(20)}` as const;
+    const gw = `0x${'cc'.repeat(20)}` as const;
     const bare = new VendorBook([{ recipient: r, catId: 1, salt }]);
     const pinned = new VendorBook([{ recipient: r, catId: 1, salt, origins: ['https://shop.example'] }]);
+    const withGateway = new VendorBook([
+      { recipient: r, catId: 1, salt, origins: ['https://shop.example'] },
+      { recipient: gw, catId: 1, salt },
+    ]);
     assert.equal(loadProfile('retail').requireVendorOrigins, false);
     assert.equal(loadProfile('enterprise').requireVendorOrigins, true);
     assert.doesNotThrow(() => checkVendorBook(loadProfile('retail'), bare));
     assert.throws(() => checkVendorBook(loadProfile('enterprise'), bare), /enterprise: every KERB_VENDOR_BOOK entry needs "origins"/);
     assert.doesNotThrow(() => checkVendorBook(loadProfile('enterprise'), pinned));
+    assert.throws(() => checkVendorBook(loadProfile('enterprise'), withGateway), /enterprise: every KERB_VENDOR_BOOK entry needs "origins"/);
+    assert.doesNotThrow(() => checkVendorBook(loadProfile('enterprise'), withGateway, [gw]));
   });
 
   void it('unknown profiles, half escalation config and sponsor-only without paymaster are rejected', function () {
@@ -128,7 +135,8 @@ function fakePaymaster(opts: { sponsorable?: boolean; sendFails?: boolean; down?
 /** Fake chain RPC: answers just what spendOnChain needs; counts self-paid sends. */
 function fakeChain() {
   const sent: string[] = [];
-  const request = async ({ method }: { method: string; params?: unknown }) => {
+  const estimateGasParams: Record<string, unknown>[] = [];
+  const request = async ({ method, params }: { method: string; params?: unknown }) => {
     switch (method) {
       case 'eth_chainId':
         return '0x61';
@@ -138,6 +146,7 @@ function fakeChain() {
       case 'eth_getBlockByNumber':
         return { number: '0x1', timestamp: '0x64', hash: `0x${'00'.repeat(32)}`, transactions: [], baseFeePerGas: '0x0' };
       case 'eth_estimateGas':
+        estimateGasParams.push(((params as unknown[])?.[0] ?? {}) as Record<string, unknown>);
         return '0x100000';
       case 'eth_getTransactionCount':
         return '0x0';
@@ -154,15 +163,16 @@ function fakeChain() {
         throw new Error(`unexpected ${method}`);
     }
   };
-  return { transport: custom({ request }), sent };
+  return { transport: custom({ request }), sent, estimateGasParams };
 }
 
-async function agentWith(pmOpts: Parameters<typeof fakePaymaster>[0], sponsorOnly = false) {
+async function agentWith(pmOpts: Parameters<typeof fakePaymaster>[0], sponsorOnly = false, extra: { fetchImpl?: typeof fetch; allowPrivateHosts?: boolean } = {}) {
   const chain = fakeChain();
   const { pm, seen } = fakePaymaster(pmOpts);
   const account = privateKeyToAccount(AGENT_KEY);
   const publicClient = createPublicClient({ chain: bscTestnet, transport: chain.transport });
   const walletClient = createWalletClient({ account, chain: bscTestnet, transport: chain.transport });
+  const escalations: { reason: string }[] = [];
   const agent = new KerbAgent({
     vault: VAULT,
     compartment: K,
@@ -174,14 +184,21 @@ async function agentWith(pmOpts: Parameters<typeof fakePaymaster>[0], sponsorOnl
       { recipient: GATEWAY, catId: 1, salt: GSALT },
     ]),
     store: await JsonStore.open(),
+    escalation: {
+      notify: async (e) => {
+        escalations.push({ reason: e.reason });
+      },
+    },
     paymaster: pm,
     sponsorOnly,
     escrow: { gateway: GATEWAY, compartment: KE, ttlSec: 3600 },
     receiptTimeoutMs: 200,
+    ...extra,
   });
   const spend = () => agent.spendOnChain({ recipient: MERCHANT, catId: 1, amount: 5n, h402: `0x${'44'.repeat(32)}` as Hex });
   const openEscrow = () => agent.openEscrowOnChain({ recipient: MERCHANT, catId: 1, amount: 5n, h402: `0x${'45'.repeat(32)}` as Hex });
-  return { agent, seen, chain, spend, openEscrow };
+  const releaseEscrow = () => agent.releaseEscrow(`0x${'46'.repeat(32)}` as Hex);
+  return { agent, seen, chain, spend, openEscrow, releaseEscrow, escalations };
 }
 
 void describe('BEP-414 paymaster: sponsored spend gas', function () {
@@ -239,6 +256,55 @@ void describe('BEP-414 paymaster: sponsored spend gas', function () {
 
     const b = await agentWith({ sponsorable: false }, true);
     await assert.rejects(b.openEscrow(), (e: { code: string }) => e.code === 'NOT_SPONSORED');
+    assert.equal(b.chain.sent.length, 0);
+  });
+
+  void it('releaseEscrow routes through the paymaster, respects sponsorOnly, and passes gasPrice 0 to estimateGas (BE-02, BE-07)', async function () {
+    const a = await agentWith({ sponsorable: true });
+    await assert.rejects(a.releaseEscrow(), (e: { code: string; txHash?: Hex }) => e.code === 'RELEASE_FAILED' && !!e.txHash);
+    assert.deepEqual(a.seen.map((s) => s.method), ['pm_isSponsorable', 'eth_getTransactionCount', 'eth_sendRawTransaction']);
+    assert.equal(a.chain.estimateGasParams.length, 1);
+    assert.equal(a.chain.estimateGasParams[0]!.gasPrice, '0x0');
+    const tx = parseTransaction(a.seen[2]!.params[0] as Hex);
+    assert.equal(tx.gasPrice ?? 0n, 0n);
+    assert.equal(tx.to?.toLowerCase(), GATEWAY);
+    assert.equal(a.chain.sent.length, 0);
+
+    const b = await agentWith({ sponsorable: false }, true);
+    await assert.rejects(b.releaseEscrow(), (e: { code: string }) => e.code === 'NOT_SPONSORED');
+    assert.equal(b.chain.sent.length, 0);
+  });
+
+  void it('openEscrowOnChain and openEscrowB402 reject recipient === escrow.gateway with INVALID_MERCHANT (BE-03)', async function () {
+    const a = await agentWith({ sponsorable: true });
+    await assert.rejects(
+      a.agent.openEscrowOnChain({ recipient: GATEWAY, catId: 1, amount: 5n, h402: `0x${'47'.repeat(32)}` as Hex }),
+      (e: { code: string }) => e.code === 'INVALID_MERCHANT',
+    );
+    assert.equal(a.seen.length, 0);
+
+    const b = await agentWith(
+      { sponsorable: true },
+      false,
+      {
+        allowPrivateHosts: true,
+        fetchImpl: (async () =>
+          new Response(
+            JSON.stringify({
+              invoiceId: `0x${'48'.repeat(32)}`,
+              price: '5',
+              recipient: GATEWAY,
+              catId: 1,
+              chainId: 97,
+            }),
+            { status: 402, headers: { 'content-type': 'application/json' } },
+          )) as unknown as typeof fetch,
+      },
+    );
+    const out = await b.agent.openEscrowB402('http://127.0.0.1:9999/item', `0x${'99'.repeat(32)}` as Hex, 100n);
+    assert.equal(out.status, 'APPROVAL_NEEDED');
+    assert.deepEqual(b.escalations, [{ reason: 'INVALID_MERCHANT' }]);
+    assert.equal(b.seen.length, 0);
     assert.equal(b.chain.sent.length, 0);
   });
 });

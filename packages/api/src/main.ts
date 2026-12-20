@@ -23,11 +23,15 @@ import { KerbApi } from './server.ts';
 const ACL = '0x9Adac873Ae2f737AF011f0778305Cff0B220ac36' as Address;
 const DEFAULT_CUSDC = '0xbD875FBC6048461f703691793049Da082CeF9e78' as Address;
 
-// The owner API never needs agent, deployer or merchant keys. Drop them if a shared .env carried them in.
-for (const k of ['AGENT_PRIVATE_KEY', 'DEPLOYER_PRIVATE_KEY', 'MERCHANT_PRIVATE_KEY']) delete process.env[k];
+// The owner API never needs agent, owner-admin, deployer, merchant or explorer keys. Drop them if a shared .env carried them in.
+const FOREIGN_SECRETS = ['AGENT_PRIVATE_KEY', 'OWNER_PRIVATE_KEY', 'DEPLOYER_PRIVATE_KEY', 'MERCHANT_PRIVATE_KEY', 'BSCSCAN_API_KEY', 'ETHERSCAN_API_KEY'];
+for (const k of FOREIGN_SECRETS) delete process.env[k];
 
 async function vaultAddress(): Promise<Address> {
-  if (process.env.KERB_VAULT_ADDRESS) return getAddress(process.env.KERB_VAULT_ADDRESS);
+  if (process.env.KERB_VAULT_ADDRESS) {
+    if (!/^0x[0-9a-fA-F]{40}$/.test(process.env.KERB_VAULT_ADDRESS)) throw new Error('KERB_VAULT_ADDRESS must be an address');
+    return getAddress(process.env.KERB_VAULT_ADDRESS);
+  }
   const d = JSON.parse(await readFile('deployments/bsc-testnet.json', 'utf8')) as {
     contracts?: Record<string, string | { address: string }>;
   };

@@ -380,8 +380,9 @@ const FAQ: { q: string; a: ReactNode }[] = [
     a: (
       <>
         Live. <Mono>KerbVault</Mono> on BSC Testnet (chain {CHAIN_ID}) keeps the caps as Zama <Cipher>euint64</Cipher>{' '}
-        and the freeze latches as <Cipher>ebool</Cipher>. The Passkey verifier (RIP-7212, precompile <Mono>0x100</Mono>)
-        and <Mono>SaltedVendorGate</Mono> are live too. All three are source-verified on BscScan.
+        and the freeze latches as <Cipher>ebool</Cipher>. The Passkey verifier (RIP-7212, precompile <Mono>0x100</Mono>),{' '}
+        <Mono>SaltedVendorGate</Mono>, and <Mono>ConfidentialKerbGateway</Mono> are live too. All four are
+        source-verified on BscScan.
       </>
     ),
   },

@@ -98,11 +98,15 @@ void describe('kerb-mcp zero-leak contract', function () {
     assert.equal((r.structuredContent as { status: string }).status, 'SETTLED');
   });
 
-  void it('input validation rejects non-http URLs and non-integer prices', async function () {
+  void it('input validation rejects non-http URLs, non-integer prices, and prices above uint64 max', async function () {
     const c = await connect({ compartment: K, payB402: async () => ({ status: 'SETTLED' }), status: async () => ({ active: true, cooldownSec: 0, nextNonce: 0 }) });
     const bad1 = await c.callTool({ name: 'kerb_spend_b402', arguments: { ...spendArgs, url: 'file:///etc/passwd' } });
     const bad2 = await c.callTool({ name: 'kerb_spend_b402', arguments: { ...spendArgs, maxExpectedPrice: '1.5' } });
+    const bad3 = await c.callTool({ name: 'kerb_spend_b402', arguments: { ...spendArgs, maxExpectedPrice: '18446744073709551616' } });
+    const okMax = await c.callTool({ name: 'kerb_spend_b402', arguments: { ...spendArgs, maxExpectedPrice: '18446744073709551615' } });
     assert.equal(bad1.isError, true);
     assert.equal(bad2.isError, true);
+    assert.equal(bad3.isError, true);
+    assert.equal(okMax.isError, undefined);
   });
 });

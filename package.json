@@ -1,6 +1,7 @@
 {
   "name": "kerb",
   "version": "1.0.0",
+  "license": "MIT",
   "scripts": {
     "compile": "hardhat build",
     "test": "hardhat test",

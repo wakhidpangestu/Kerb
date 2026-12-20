@@ -23,6 +23,9 @@ export function invoiceHash(inv: Pick<Invoice, 'invoiceId'>): Hex {
   return keccak256(inv.invoiceId);
 }
 
+const MAX_U64 = (1n << 64n) - 1n;
+const MAX_U32 = 0xffffffff;
+
 export function parseInvoice(body: unknown): Invoice {
   const b = body as Record<string, unknown>;
   if (
@@ -34,10 +37,17 @@ export function parseInvoice(body: unknown): Invoice {
     typeof b.recipient !== 'string' ||
     !/^0x[0-9a-fA-F]{40}$/.test(b.recipient) ||
     typeof b.catId !== 'number' ||
-    typeof b.chainId !== 'number'
+    !Number.isInteger(b.catId) ||
+    b.catId < 0 ||
+    b.catId > MAX_U32 ||
+    typeof b.chainId !== 'number' ||
+    !Number.isSafeInteger(b.chainId) ||
+    b.chainId <= 0
   ) {
     throw new Error('malformed 402 invoice');
   }
+  const price = BigInt(b.price);
+  if (price < 0n || price > MAX_U64) throw new Error('malformed 402 invoice');
   return {
     invoiceId: b.invoiceId as Hex,
     price: b.price,

@@ -341,7 +341,7 @@ await writeFile('deployments/bsc-testnet-proof.json', json(proof));
 
 const spendRows = proof.after.filter((r) => String(r.label).startsWith('k1 ') || String(r.label).startsWith('k2 '));
 const lines = [
-  '# Kerb — BSC Testnet (97) benchmarks',
+  '# Kerb: BSC Testnet (97) benchmarks',
   '',
   `Measured ${proof.meta.startedAt} → ${proof.meta.finishedAt} by \`scripts/demo-unprotected-vs-kerb.ts\`. Every row is a real Chain 97 transaction; latency is wall-clock on the machine that ran the script (includes public RPC and relayer round-trips). Source data: \`deployments/bsc-testnet-proof.json\`.`,
   '',

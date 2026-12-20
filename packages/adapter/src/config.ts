@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-import { fallback, http, type Transport } from 'viem';
+import { fallback, http, type Address, type Transport } from 'viem';
 import { z } from 'zod';
 
 /**
@@ -36,8 +36,12 @@ export function loadProfile(name = 'retail'): Profile {
 }
 
 /** Enforce the profile's vendor book rules. Throws naming the rule, never a vendor or salt. */
-export function checkVendorBook(profile: Profile, book: { allHaveOrigins(): boolean }): void {
-  if (profile.requireVendorOrigins && !book.allHaveOrigins()) {
+export function checkVendorBook(
+  profile: Profile,
+  book: { allHaveOrigins(excludeAddresses?: readonly Address[]): boolean },
+  excludeAddresses?: readonly Address[],
+): void {
+  if (profile.requireVendorOrigins && !book.allHaveOrigins(excludeAddresses)) {
     throw new Error(`kerb config rejected: ${profile.name}: every KERB_VENDOR_BOOK entry needs "origins"`);
   }
 }

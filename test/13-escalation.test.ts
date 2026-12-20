@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
@@ -230,6 +230,125 @@ void describe('owner API hardening: Host check, signed webhooks', function () {
     });
     await plain.a.addEscalation({ compartment: K, reason: 'FROZEN', txHash: TX });
     assert.equal(unsigned[0]!['x-kerb-signature'], undefined);
+  });
+
+  void it('malformed request URL returns 400 without crashing the server (BE-01)', async function () {
+    const { base } = await api();
+    const u = new URL(base);
+    const bad = await new Promise<{ status: number; body: string }>((resolve, reject) => {
+      const req = request({ host: u.hostname, port: u.port, path: '//foo:bar', method: 'GET', headers: { host: `${u.hostname}:${u.port}` } }, (res) => {
+        let body = '';
+        res.setEncoding('utf8');
+        res.on('data', (c) => (body += c));
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, body }));
+      });
+      req.on('error', reject);
+      req.end();
+    });
+    assert.equal(bad.status, 400);
+    assert.deepEqual(JSON.parse(bad.body), { error: 'bad url' });
+    assert.equal((await fetch(`${base}/health`)).status, 200);
+  });
+
+  void it('concurrent sync() calls coalesce onto a single in-flight run (BE-04)', async function () {
+    let calls = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const { a } = await api({
+      fromBlock: 1n,
+      publicClient: {
+        getBlockNumber: async () => {
+          calls++;
+          await gate;
+          return 1n;
+        },
+        getContractEvents: async () => [],
+      },
+    });
+    const p1 = a.sync();
+    const p2 = a.sync();
+    assert.equal(p1, p2);
+    release();
+    await Promise.all([p1, p2]);
+    assert.equal(calls, 1);
+    await a.sync();
+    assert.equal(calls, 2);
+  });
+
+  void it('oversized multi-byte UTF-8 body returns 413 cleanly (BE-05)', async function () {
+    const { base } = await api();
+    const body = JSON.stringify({ compartment: K, reason: 'UNKNOWN_VENDOR', reqId: 'é'.repeat(10_000) });
+    assert.ok(body.length < 16_384, 'character length under limit');
+    assert.ok(Buffer.byteLength(body, 'utf8') > 16_384, 'UTF-8 byte length over limit');
+    const res = await fetch(`${base}/api/escalations`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer adapter-tok' },
+      body,
+    });
+    assert.equal(res.status, 413);
+    assert.deepEqual(await res.json(), { error: 'body too large' });
+  });
+
+  void it('validates webhookUrl and logs redacted webhook failures (BE-06)', async function () {
+    assert.throws(
+      () => new KerbApi({ publicClient: {} as never, vault: ZERO, token: ZERO, acl: ZERO, webhookUrl: 'ftp://hooks.example/x' }),
+      /http/,
+    );
+    assert.throws(
+      () => new KerbApi({ publicClient: {} as never, vault: ZERO, token: ZERO, acl: ZERO, webhookUrl: 'https://user:pass@hooks.example/x' }),
+      /credentials/,
+    );
+    const logs: string[] = [];
+    const { a } = await api({
+      webhookUrl: 'https://hooks.example/secret-path?key=TOPSECRET',
+      webhookSecret: 'whsec-never-log',
+      fetchImpl: (async () => new Response('err', { status: 502 })) as unknown as typeof fetch,
+      log: (m, d) => logs.push(`${m}:${d ?? ''}`),
+    });
+    await a.addEscalation({ compartment: K, reason: 'FROZEN', txHash: TX });
+    assert.equal(logs.length, 1);
+    assert.match(logs[0]!, /webhook failed:https:\/\/hooks\.example HTTP 502/);
+    assert.equal(/TOPSECRET|secret-path|whsec-never-log/.test(logs[0]!), false);
+  });
+
+  void it('sets security headers on JSON and SSE and requires Bearer prefix on auth (BE-08)', async function () {
+    const { base } = await api();
+    const h = await fetch(`${base}/health`);
+    assert.equal(h.headers.get('cache-control'), 'no-store');
+    assert.equal(h.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(h.headers.get('x-frame-options'), 'DENY');
+
+    const ac = new AbortController();
+    const sse = await fetch(`${base}/api/trace`, { signal: ac.signal });
+    assert.equal(sse.headers.get('x-content-type-options'), 'nosniff');
+    ac.abort();
+    await sse.body?.cancel().catch(() => undefined);
+
+    const noBearer = await fetch(`${base}/api/escalations`, { headers: { authorization: 'owner-tok' } });
+    assert.equal(noBearer.status, 401);
+    const withBearer = await fetch(`${base}/api/escalations`, { headers: { authorization: 'Bearer owner-tok' } });
+    assert.equal(withBearer.status, 200);
+  });
+
+  void it('rejects non-positive maxRequestsPerMinute and caps loadEscalations at 1000 (BE-11)', async function () {
+    for (const bad of [0, -5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      assert.throws(
+        () => new KerbApi({ publicClient: {} as never, vault: ZERO, token: ZERO, acl: ZERO, maxRequestsPerMinute: bad }),
+        /maxRequestsPerMinute/,
+      );
+    }
+    const file = join(await mkdtemp(join(tmpdir(), 'kerb-cap-')), 'esc.json');
+    const entries = Array.from({ length: 1200 }, (_, i) => ({
+      id: `id-${i}`,
+      at: new Date().toISOString(),
+      compartment: K,
+      reason: 'UNKNOWN_VENDOR',
+    }));
+    await writeFile(file, JSON.stringify(entries));
+    const { a } = await api({ escalationFile: file });
+    assert.equal(a.escalations.length, 1000);
+    assert.equal(a.escalations[0]!.id, 'id-200');
+    assert.equal(a.escalations[999]!.id, 'id-1199');
   });
 });
 
