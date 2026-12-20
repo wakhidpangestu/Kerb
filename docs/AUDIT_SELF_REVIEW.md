@@ -17,7 +17,7 @@ Deployed: KerbVault `0xcdb052b0ca06154ca71a26837df208ebecff8bcc`, RIP7212Passkey
 
 ## 2. MCP surface
 
-- **Exactly 2 live tools:** `kerb_spend_b402` and `kerb_status`. Verified over real stdio on chain 97 (proof check "exactly 2 tools"). `kerb_open_escrow` is **ROADMAP** and is not registered.
+- **2 default live tools:** `kerb_spend_b402` and `kerb_status`. Verified over real stdio on chain 97 (proof check "exactly 2 tools"). Update (2026-12-19): `kerb_open_escrow` is now implemented and registered only when `KERB_ESCROW_GATEWAY` and `KERB_ESCROW_COMPARTMENT` are set (zero-leak tested in `test/11`; adapter path smoke-tested on chain 97 in `deployments/bsc-testnet-smoke.json`).
 - **`resource` field:** capped at 8192 UTF-8 bytes, clipped on a code-point boundary. It is described to the model as UNTRUSTED external merchant data and prefixed with a text warning. It carries only the merchant's body, never Kerb errors or policy data.
 - **Zero policy leakage:** outputs are strict zod schemas built from whitelisted fields.
   - In `kerb_spend_b402`, any exception or schema failure collapses to `{status: "DEFERRED"}`.

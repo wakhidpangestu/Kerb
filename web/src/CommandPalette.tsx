@@ -1,4 +1,4 @@
-import { ArrowRight, BookOpen, Boxes, CornerDownLeft, FlaskConical, Receipt, Search } from 'lucide-react';
+import { BookOpen, CornerDownLeft, FlaskConical, Lock, Receipt, Search, Server, X } from './icons.tsx';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { contracts, ledger, short } from './data.ts';
@@ -16,6 +16,13 @@ type Item = {
   keywords: string;
 };
 
+const PAGE_ICON: Record<Page, ReactNode> = {
+  overview: <Lock size={17} />,
+  playground: <FlaskConical size={17} />,
+  proofs: <Receipt size={17} />,
+  docs: <BookOpen size={17} />,
+};
+
 function buildItems(): Item[] {
   const pages: Item[] = (
     [
@@ -29,7 +36,7 @@ function buildItems(): Item[] {
     group: 'Pages',
     title: t,
     hint: h,
-    icon: <ArrowRight size={15} />,
+    icon: PAGE_ICON[p],
     run: () => go(p),
     keywords: `${t} ${h}`,
   }));
@@ -39,7 +46,7 @@ function buildItems(): Item[] {
     group: 'Docs',
     title: d.title,
     hint: d.summary,
-    icon: <BookOpen size={15} />,
+    icon: <BookOpen size={17} />,
     run: () => go('docs', d.id),
     keywords: `${d.title} ${d.summary} ${d.keywords}`,
   }));
@@ -49,7 +56,7 @@ function buildItems(): Item[] {
     group: 'Contracts',
     title: c.name,
     hint: short(c.address, 6),
-    icon: <Boxes size={15} />,
+    icon: <Server size={17} />,
     run: () => go('proofs', `contract-${c.name}`),
     keywords: `${c.name} ${c.address}`,
   }));
@@ -59,7 +66,7 @@ function buildItems(): Item[] {
     group: 'Playground scenarios',
     title: presets[k].label,
     hint: presets[k].blurb,
-    icon: <FlaskConical size={15} />,
+    icon: <FlaskConical size={17} />,
     run: () => go('playground', k),
     keywords: `${presets[k].label} ${presets[k].blurb} attack`,
   }));
@@ -69,7 +76,7 @@ function buildItems(): Item[] {
     group: 'Chain 97 transactions',
     title: r.label,
     hint: short(r.txHash),
-    icon: <Receipt size={15} />,
+    icon: <Receipt size={17} />,
     run: () => go('proofs', r.txHash),
     keywords: `${r.label} ${r.txHash} ${r.outcome ?? ''} ${r.side}`,
   }));
@@ -128,15 +135,17 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   let lastGroup = '';
   return (
     <div className="fixed inset-0 z-[60] flex items-start justify-center px-3 pt-[12vh]" role="presentation">
-      <div className="enter absolute inset-0 bg-[rgb(20_23_30/0.28)] backdrop-blur-[3px]" onClick={onClose} />
+      <div className="enter absolute inset-0 bg-[rgb(12_14_18/0.32)]" onClick={onClose} />
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Quick jump"
-        className="glass-strong enter relative w-full max-w-[620px] overflow-hidden rounded-[18px]"
+        aria-label="Search"
+        className="enter relative w-full max-w-[600px] overflow-hidden rounded-[26px] bg-white shadow-[0_0_0_1px_rgb(12_14_18/0.06),0_30px_80px_-20px_rgb(12_14_18/0.45)]"
       >
-        <div className="flex items-center gap-3 border-b hairline px-4">
-          <Search size={17} className="text-dim" aria-hidden />
+        <div className="flex items-center gap-3 px-5 pt-5">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-obsidian text-white">
+            <Search size={18} aria-hidden />
+          </span>
           <input
             ref={input}
             value={q}
@@ -156,61 +165,82 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                 onClose();
               }
             }}
-            placeholder="Jump to a doc, contract, scenario or transaction"
+            placeholder="Search pages, docs, contracts, transactions"
             aria-label="Search"
             aria-controls="palette-list"
             aria-activedescendant={results[sel] ? `pal-${sel}` : undefined}
             role="combobox"
             aria-expanded="true"
-            className="h-14 w-full bg-transparent text-[16px] text-ink outline-none placeholder:text-faint"
+            className="h-10 w-full bg-transparent text-[17px] tracking-[-0.01em] text-ink outline-none placeholder:text-faint no-ring"
           />
-          <kbd className="micro rounded-[6px] px-1.5 py-0.5 ring-1 ring-line-strong">Esc</kbd>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="grid h-9 w-9 shrink-0 cursor-pointer place-items-center rounded-full text-faint transition-colors hover:bg-black/[0.05] hover:text-ink"
+          >
+            <X size={17} aria-hidden />
+          </button>
         </div>
         <ul
           id="palette-list"
           ref={list}
           role="listbox"
           aria-label="Results"
-          className="max-h-[52vh] overflow-y-auto p-2"
+          className="thin-scroll mt-3 max-h-[52vh] overflow-y-auto px-3 pb-3"
         >
           {results.length === 0 && (
-            <li className="px-3 py-8 text-center text-[14px] text-dim">
-              No match. Try a contract name, “injection” or a tx hash prefix.
+            <li className="px-3 py-10 text-center text-[14px] text-dim">
+              Nothing found. Try a contract name or a tx hash.
             </li>
           )}
           {results.map((it, idx) => {
             const head = it.group !== lastGroup;
             lastGroup = it.group;
+            const on = idx === sel;
             return (
               <li key={it.id} role="none">
-                {head && <p className="micro px-3 pb-1.5 pt-3">{it.group}</p>}
+                {head && <p className="px-3 pb-1.5 pt-4 text-[12.5px] font-medium text-faint">{it.group}</p>}
                 <div
                   id={`pal-${idx}`}
                   role="option"
-                  aria-selected={idx === sel}
+                  aria-selected={on}
                   data-idx={idx}
                   onMouseMove={() => setSel(idx)}
                   onClick={() => run(it)}
-                  className={`flex cursor-pointer items-center gap-3 rounded-[10px] px-3 py-2.5 ${idx === sel ? 'bg-obsidian text-white' : 'text-ink'}`}
+                  className={`flex cursor-pointer items-center gap-3 rounded-[16px] px-2.5 py-2 transition-colors duration-100 ${on ? 'bg-[#eef0f3]' : ''}`}
                 >
-                  <span className={idx === sel ? 'text-white/70' : 'text-dim'} aria-hidden>
+                  <span
+                    className={`grid h-9 w-9 shrink-0 place-items-center rounded-[12px] transition-colors duration-100 ${
+                      on ? 'bg-obsidian text-white' : 'bg-black/[0.05] text-body'
+                    }`}
+                    aria-hidden
+                  >
                     {it.icon}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[14px] font-medium">{it.title}</span>
-                    <span className={`block truncate text-[12.5px] ${idx === sel ? 'text-white/60' : 'text-dim'}`}>
-                      {it.hint}
-                    </span>
+                    <span className="block truncate text-[14.5px] font-medium text-ink">{it.title}</span>
+                    <span className="block truncate text-[12.5px] text-dim">{it.hint}</span>
                   </span>
-                  {idx === sel && <CornerDownLeft size={14} className="text-white/60" aria-hidden />}
+                  {on && <CornerDownLeft size={15} className="shrink-0 text-faint" aria-hidden />}
                 </div>
               </li>
             );
           })}
         </ul>
-        <div className="flex items-center justify-between border-t hairline px-4 py-2 text-[12px] text-dim">
-          <span>↑ ↓ to move · Enter to open</span>
-          <span>Client-side only</span>
+        <div className="flex items-center gap-4 border-t border-line px-5 py-3 text-[12.5px] text-dim">
+          <span className="flex items-center gap-1.5">
+            <kbd className="rounded-[6px] bg-black/[0.05] px-1.5 py-0.5 font-sans text-[11.5px] text-body">↑↓</kbd>
+            Move
+          </span>
+          <span className="flex items-center gap-1.5">
+            <kbd className="rounded-[6px] bg-black/[0.05] px-1.5 py-0.5 font-sans text-[11.5px] text-body">Enter</kbd>
+            Open
+          </span>
+          <span className="flex items-center gap-1.5">
+            <kbd className="rounded-[6px] bg-black/[0.05] px-1.5 py-0.5 font-sans text-[11.5px] text-body">Esc</kbd>
+            Close
+          </span>
         </div>
       </div>
     </div>

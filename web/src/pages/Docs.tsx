@@ -1,10 +1,12 @@
-import { ArrowLeft, ArrowRight, ChevronDown } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronDown, KeyRound, Lock, ShieldCheck } from '../icons.tsx';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
-import { NODE_REQ, chainScripts, envVars, mcpConfig, quickstart, roadmap } from '../content.ts';
+import { useReveal } from '../motion.ts';
+
+import { NODE_REQ, chainScripts, envVars, mcpConfig, partial, quickstart, roadmap } from '../content.ts';
 import { CHAIN_ID, contracts } from '../data.ts';
 import { PasskeyFlow, TrustPipeline } from '../diagrams.tsx';
-import { AddrLink, Cipher, CodeBlock, CopyButton, Mono, StatusDot, href } from '../ui.tsx';
+import { AddrLink, Cipher, CodeBlock, CopyButton, Line, Mono, StatusDot, href } from '../ui.tsx';
 
 // --- prose primitives
 const slug = (s: string) =>
@@ -15,21 +17,22 @@ const slug = (s: string) =>
 const H = ({ children }: { children: string }) => (
   <h2
     id={slug(children)}
+    data-words
     className="mb-3 mt-12 scroll-mt-28 text-[20px] font-semibold tracking-[-0.02em] text-ink first:mt-0"
   >
-    {children}
+    <Line text={children} />
   </h2>
 );
 const P = ({ children }: { children: ReactNode }) => (
   <p className="mb-4 text-[15.5px] leading-[1.7] text-body">{children}</p>
 );
 const UL = ({ children }: { children: ReactNode }) => (
-  <ul className="mb-5 space-y-2 text-[15.5px] leading-[1.65] text-body [&>li]:relative [&>li]:pl-5 [&>li]:before:absolute [&>li]:before:left-0 [&>li]:before:top-[0.72em] [&>li]:before:h-px [&>li]:before:w-2.5 [&>li]:before:bg-faint">
+  <ul className="mb-5 space-y-2 text-[15.5px] leading-[1.65] text-body [&>li]:relative [&>li]:pl-5 [&>li]:before:absolute [&>li]:before:left-0.5 [&>li]:before:top-[0.6em] [&>li]:before:h-1.5 [&>li]:before:w-1.5 [&>li]:before:rotate-45 [&>li]:before:bg-ink/70">
     {children}
   </ul>
 );
 const C = ({ children }: { children: ReactNode }) => (
-  <Mono className="rounded-[5px] bg-black/[0.05] px-1 py-px">{children}</Mono>
+  <Mono className="whitespace-nowrap rounded-[5px] bg-black/[0.05] px-1 py-px">{children}</Mono>
 );
 
 function Callout({
@@ -41,19 +44,28 @@ function Callout({
   title: string;
   children: ReactNode;
 }) {
-  const rail = tone === 'live' ? 'bg-teal' : tone === 'blocked' ? 'bg-ember' : 'bg-ink';
+  const chip =
+    tone === 'live'
+      ? 'bg-teal-soft text-teal'
+      : tone === 'blocked'
+        ? 'bg-ember-soft text-ember'
+        : 'bg-obsidian text-white';
   return (
-    <aside className="plate relative my-6 overflow-hidden rounded-[12px] py-4 pl-6 pr-5">
-      <span className={`absolute inset-y-0 left-0 w-[3px] ${rail}`} aria-hidden />
-      <p className="micro mb-1.5 text-ink">{title}</p>
-      <div className="text-[14.5px] leading-relaxed text-body">{children}</div>
+    <aside className="card my-7 flex gap-4 rounded-[22px] p-5">
+      <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${chip}`} aria-hidden>
+        {tone === 'blocked' ? <Lock size={18} /> : tone === 'live' ? <ShieldCheck size={18} /> : <KeyRound size={18} />}
+      </span>
+      <div className="min-w-0">
+        <p className="text-[15px] font-semibold tracking-[-0.01em] text-ink">{title}</p>
+        <div className="mt-1 text-[14.5px] leading-relaxed text-body">{children}</div>
+      </div>
     </aside>
   );
 }
 
 function Table({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
   return (
-    <div className="mb-6 overflow-x-auto rounded-[12px] ring-1 ring-line">
+    <div className="card mb-6 overflow-x-auto rounded-[20px]">
       <table className="w-full min-w-[520px] text-left text-[14px]">
         <thead className="bg-black/[0.03]">
           <tr>
@@ -99,12 +111,20 @@ const DOCS: Doc[] = [
         <H>What Kerb is</H>
         <UL>
           <li>Middleware plus on-chain policy between an agent and its funds. Not a wallet app.</li>
-          <li>An MCP server with two tools whose outputs never contain caps, budgets, flags, salts or keys.</li>
-          <li>Three contracts on chain {CHAIN_ID}, source-verified on BscScan.</li>
+          <li>
+            An MCP server with 2 default tools (<C>kerb_spend_b402</C>, <C>kerb_status</C>) plus optional{' '}
+            <C>kerb_open_escrow</C> when an escrow gateway is configured.
+          </li>
+          <li>
+            4 contracts on chain {CHAIN_ID}, source-verified on BscScan (<C>KerbVault</C>, <C>RIP7212PasskeyVerifier</C>,{' '}
+            <C>SaltedVendorGate</C>, <C>ConfidentialKerbGateway</C>), paying in <C>cUSDCMock</C> (ERC-7984).
+          </li>
         </UL>
-        <Callout tone="neutral" title="Passkey only · no EIP-712 · no wallet login">
-          Owner actions are authorised by a WebAuthn Passkey over <C>KerbVault.adminChallenge</C>. There is no browser
-          wallet login and no EIP-712 signing in the code. This portal is read-only; a write dashboard is roadmap.
+        <Callout tone="neutral" title="Passkey only, no EIP-712, no wallet login">
+          Owner actions are authorised by a WebAuthn Passkey over <C>KerbVault.adminChallenge</C>. This testnet
+          deployment pins rpId <C>localhost</C> and origin <C>http://localhost:5173</C> and used a software P-256 key.
+          There is no browser wallet login and no EIP-712 signing in the code; the B402 handshake is custom HTTP 402
+          JSON.
         </Callout>
         <H>What it is not, yet</H>
         <UL>
@@ -132,11 +152,14 @@ const DOCS: Doc[] = [
         <Table
           head={['Path', 'What it is']}
           rows={[
-            [<C>contracts/</C>, <>KerbVault.sol, gates/SaltedVendorGate.sol, auth/RIP7212PasskeyVerifier.sol</>],
-            [<C>packages/mcp</C>, 'kerb-mcp stdio server, 2 tools'],
-            [<C>packages/adapter</C>, 'Agent SDK: pay flow, URL and price guards, vendor book, Zama encrypt'],
-            [<C>packages/api</C>, 'Owner watcher, self-hosted. Never in the agent process'],
-            [<C>scripts/</C>, 'probe, deploy, before/after demo, preflight, BscScan verify, ABI export'],
+            [
+              <C>contracts/</C>,
+              <>KerbVault.sol, ConfidentialKerbGateway.sol, gates/SaltedVendorGate.sol, auth/RIP7212PasskeyVerifier.sol</>,
+            ],
+            [<C>packages/mcp</C>, 'kerb-mcp stdio server (2 default tools; kerb_open_escrow with gateway)'],
+            [<C>packages/adapter</C>, 'Agent SDK: pay flow, URL/DNS and price guards, vendor book, paymaster, Zama encrypt'],
+            [<C>packages/api</C>, 'Owner watcher and optional Passkey admin relay (/api/admin/*), self-hosted'],
+            [<C>scripts/</C>, 'probe, deploy, deploy-gateway, demo, smoke-escrow, admin, verify, export-abi'],
             [<C>web/</C>, 'This read-only portal'],
           ]}
         />
@@ -186,13 +209,14 @@ const DOCS: Doc[] = [
   {
     id: 'mcp',
     title: 'MCP Tools & Safety Guards',
-    summary: 'The two tools, the guards before payment, fail-closed behaviour',
-    keywords: 'kerb_spend_b402 kerb_status url guard price guard vendor fail closed deferred approval_needed',
+    summary: '2 default tools plus optional escrow, guards before payment, fail-closed behaviour',
+    keywords: 'kerb_spend_b402 kerb_status kerb_open_escrow url guard price guard vendor fail closed deferred approval_needed',
     body: () => (
       <>
         <P>
-          kerb-mcp is the only surface the LLM sees. It registers exactly two tools, and every output is a strict Zod
-          object.
+          <C>kerb-mcp</C> is the only surface the LLM sees. It registers 2 tools by default (plus{' '}
+          <C>kerb_open_escrow</C> when <C>KERB_ESCROW_GATEWAY</C> and <C>KERB_ESCROW_COMPARTMENT</C> are set), and
+          every output is a strict Zod object.
         </P>
         <Table
           head={['Tool', 'Input', 'Output']}
@@ -200,9 +224,14 @@ const DOCS: Doc[] = [
             [
               <C>kerb_spend_b402</C>,
               'url (http/https), purposeHash (bytes32), maxExpectedPrice (integer string)',
-              'status SETTLED | APPROVAL_NEEDED | DEFERRED, txHash?, reqId?, resource? (≤ 8 KB, untrusted)',
+              'status SETTLED | APPROVAL_NEEDED | DEFERRED, txHash?, reqId?, resource? (<= 8 KB, untrusted)',
             ],
             [<C>kerb_status</C>, 'compartmentId (bytes32)', 'active, cooldownSec, nextNonce'],
+            [
+              <C>kerb_open_escrow</C>,
+              'same as kerb_spend_b402 (optional: gateway env)',
+              'same strict output; holds payment in ConfidentialKerbGateway until HTTP 200 delivery',
+            ],
           ]}
         />
         <H>Guards before any payment</H>
@@ -247,7 +276,7 @@ const DOCS: Doc[] = [
     body: () => (
       <>
         <div className="mb-8 divide-y divide-line rounded-[12px] ring-1 ring-line">
-          {contracts.slice(0, 3).map((c) => (
+          {contracts.slice(0, 4).map((c) => (
             <div key={c.name} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
               <span className="font-medium text-ink">{c.name}</span>
               <span className="flex items-center gap-1">
@@ -261,7 +290,8 @@ const DOCS: Doc[] = [
         <UL>
           <li>
             Per compartment: <Cipher>euint64</Cipher> per-tx cap, daily budget and spent-in-window;{' '}
-            <Cipher>ebool</Cipher> frozen and soft-paused latches. Window: <C>EPOCH_DURATION</C> = 1 day.
+            <Cipher>ebool</Cipher> frozen and soft-paused latches. Window: fixed tumbling <C>EPOCH_DURATION</C> =
+            86,400 s (not rolling 24 h; up to <C>2 * L_day</C> can spend across an epoch boundary).
           </li>
           <li>
             <C>spend</C> checks, before any FHE work: emergency pause, session active, sender is the agent signer,
@@ -355,15 +385,20 @@ const DOCS: Doc[] = [
   {
     id: 'roadmap',
     title: 'Live vs. Roadmap',
-    summary: 'What runs today and what has no code yet',
-    keywords: 'roadmap planned paymaster multi-region gateway profile mainnet',
+    summary: 'What runs on chain 97, what is partial, and what has no code yet',
+    keywords: 'roadmap planned paymaster multi-region gateway profile mainnet noir w-ots erc-8004',
     body: () => (
       <>
-        <Callout tone="live" title="Live today">
-          The three contracts on chain {CHAIN_ID}, kerb-mcp with two tools, the adapter guards, the owner watcher and
-          this read-only portal.
+        <Callout tone="live" title="Live today on chain 97">
+          KerbVault (<Cipher>euint64</Cipher> / <Cipher>ebool</Cipher>), RIP7212PasskeyVerifier (precompile{' '}
+          <C>0x100</C>, pinned to <C>localhost</C> / <C>http://localhost:5173</C> on this deployment),
+          SaltedVendorGate, ConfidentialKerbGateway (smoke run 8/8), cUSDCMock (ERC-7984), kerb-mcp, PriceGuard, the
+          adapter guards, the owner watcher with /api/admin/*, and this read-only portal.
         </Callout>
-        <Table head={['Roadmap item', 'Status']} rows={roadmap.map((r) => [r.item, r.note])} />
+        <H>Partial / in repo</H>
+        <Table head={['Item', 'Current status']} rows={partial.map((r) => [r.item, r.note])} />
+        <H>Missing / future work</H>
+        <Table head={['Item', 'Status']} rows={roadmap.map((r) => [r.item, r.note])} />
       </>
     ),
   },
@@ -372,6 +407,7 @@ const DOCS: Doc[] = [
 export const DOC_INDEX = DOCS.map(({ id, title, summary, keywords }) => ({ id, title, summary, keywords }));
 
 export default function Docs({ section }: { section?: string }) {
+  const root = useReveal<HTMLDivElement>();
   const idx = Math.max(
     0,
     DOCS.findIndex((d) => d.id === section),
@@ -389,14 +425,17 @@ export default function Docs({ section }: { section?: string }) {
   }, [doc.id]);
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)_200px] xl:gap-12">
+    <div
+      ref={root}
+      className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)_200px] xl:gap-12"
+    >
       <nav aria-label="Docs sections" className="lg:sticky lg:top-28 lg:h-fit">
         <button
           type="button"
           onClick={() => setNavOpen((o) => !o)}
           aria-expanded={navOpen}
           aria-controls="docs-nav"
-          className="glass flex w-full cursor-pointer items-center justify-between rounded-[12px] px-4 py-3 text-[14px] font-medium text-ink lg:hidden"
+          className="glass flex w-full cursor-pointer items-center justify-between rounded-full px-5 py-3 text-[14px] font-medium text-ink lg:hidden"
         >
           <span>
             <span className="micro mr-2">docs</span>
@@ -408,7 +447,7 @@ export default function Docs({ section }: { section?: string }) {
             aria-hidden
           />
         </button>
-        <div id="docs-nav" className={`${navOpen ? 'block' : 'hidden'} glass mt-2 rounded-[14px] p-2 lg:mt-0 lg:block`}>
+        <div id="docs-nav" className={`${navOpen ? 'block' : 'hidden'} glass mt-2 rounded-[22px] p-2 lg:mt-0 lg:block`}>
           <p className="micro hidden px-3 pb-2 pt-2 lg:block">documentation</p>
           <ul>
             {DOCS.map((d) => (
@@ -416,10 +455,10 @@ export default function Docs({ section }: { section?: string }) {
                 <a
                   href={href('docs', d.id)}
                   aria-current={d.id === doc.id ? 'page' : undefined}
-                  className={`relative block rounded-[9px] px-3 py-2 text-[14px] transition-colors duration-150 ${
+                  className={`relative block rounded-[16px] px-4 py-2 text-[14px] transition-colors duration-150 ${
                     d.id === doc.id
-                      ? 'bg-white font-medium text-ink shadow-[0_1px_2px_rgb(12_14_18/0.1)]'
-                      : 'text-body hover:bg-white/50 hover:text-ink'
+                      ? 'bg-obsidian font-medium text-white'
+                      : 'text-body hover:bg-black/[0.04] hover:text-ink'
                   }`}
                 >
                   {d.title}
@@ -432,14 +471,18 @@ export default function Docs({ section }: { section?: string }) {
 
       <article ref={article} className="min-w-0" aria-labelledby="doc-title">
         <header className="mb-10 border-b hairline pb-8">
-          <p className="micro">
-            docs · {String(idx + 1).padStart(2, '0')} / {String(DOCS.length).padStart(2, '0')}
+          <p className="text-[13px] font-medium text-dim">
+            Docs{' '}
+            <span className="tabular text-faint">
+              {idx + 1} of {DOCS.length}
+            </span>
           </p>
           <h1
             id="doc-title"
-            className="mt-3 text-[clamp(2rem,3.4vw,2.9rem)] font-semibold leading-[1.06] tracking-[-0.035em] text-ink"
+            data-words
+            className="mt-3 text-[clamp(2rem,3.4vw,2.9rem)] font-medium leading-[1.06] tracking-[-0.045em] text-ink"
           >
-            {doc.title}
+            <Line text={doc.title} />
           </h1>
           <p className="mt-3 max-w-[60ch] text-[16px] text-dim">{doc.summary}.</p>
         </header>
@@ -454,7 +497,7 @@ export default function Docs({ section }: { section?: string }) {
           {prev ? (
             <a
               href={href('docs', prev.id)}
-              className="plate group flex flex-col rounded-[14px] px-5 py-4 transition-colors duration-150 hover:bg-white/70"
+              className="card group flex flex-col rounded-[22px] px-5 py-4 transition-colors duration-150 hover:bg-white/70"
             >
               <span className="micro flex items-center gap-1.5">
                 <ArrowLeft size={12} aria-hidden /> previous
@@ -467,7 +510,7 @@ export default function Docs({ section }: { section?: string }) {
           {next && (
             <a
               href={href('docs', next.id)}
-              className="plate group flex flex-col items-end rounded-[14px] px-5 py-4 text-right transition-colors duration-150 hover:bg-white/70"
+              className="card group flex flex-col items-end rounded-[22px] px-5 py-4 text-right transition-colors duration-150 hover:bg-white/70"
             >
               <span className="micro flex items-center gap-1.5">
                 next <ArrowRight size={12} aria-hidden />
@@ -486,7 +529,7 @@ export default function Docs({ section }: { section?: string }) {
               {toc.map((t) => (
                 <li key={t.id}>
                   <a
-                    href={`#${t.id}`}
+                    href={href('docs', doc.id)}
                     onClick={(e) => {
                       e.preventDefault();
                       document.getElementById(t.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });

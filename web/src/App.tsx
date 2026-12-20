@@ -1,8 +1,9 @@
-import { Search } from 'lucide-react';
+import { Menu, Search, X } from './icons.tsx';
+import { BrandIcon } from './logos.tsx';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { CommandPalette } from './CommandPalette.tsx';
-import { CHAIN_ID, meta } from './data.ts';
+import { CHAIN_ID, contracts, meta, scanAddr } from './data.ts';
 import Docs from './pages/Docs.tsx';
 import Overview from './pages/Overview.tsx';
 import Playground from './pages/Playground.tsx';
@@ -49,7 +50,7 @@ export default function App() {
       <main
         id="main"
         tabIndex={-1}
-        className="mx-auto w-full max-w-[1320px] flex-1 px-4 pb-24 pt-[9.5rem] outline-none sm:px-8 md:pt-28"
+        className="mx-auto w-full max-w-[1320px] flex-1 px-4 pb-16 pt-28 outline-none sm:px-8"
       >
         <div key={route.page} className="enter">
           {route.page === 'overview' && <Overview />}
@@ -67,6 +68,8 @@ export default function App() {
 function Navbar({ current, onSearch }: { current: Page; onSearch: () => void }) {
   const ul = useRef<HTMLUListElement>(null);
   const [box, setBox] = useState<{ x: number; w: number } | null>(null);
+  const [scrolled, setScrolled] = useState(false);
+  const [open, setOpen] = useState(false);
   const measure = useCallback(() => {
     const el = ul.current?.querySelector<HTMLElement>(`[data-page="${current}"]`);
     if (el) setBox({ x: el.offsetLeft, w: el.offsetWidth });
@@ -77,21 +80,30 @@ function Navbar({ current, onSearch }: { current: Page; onSearch: () => void }) 
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
   }, [measure]);
+  useEffect(() => {
+    const on = () => setScrolled(window.scrollY > 24);
+    on();
+    window.addEventListener('scroll', on, { passive: true });
+    return () => window.removeEventListener('scroll', on);
+  }, []);
+  useEffect(() => setOpen(false), [current]);
 
   return (
     <header className="fixed inset-x-0 top-3 z-40 px-3 sm:top-4 sm:px-6">
       <nav
         aria-label="Main"
-        className="glass-strong mx-auto flex h-14 max-w-[1320px] items-center gap-2 rounded-[16px] pl-4 pr-2 sm:pl-5"
+        className={`mx-auto flex h-14 items-center gap-2 rounded-full pl-4 pr-2 transition-[max-width,background-color,box-shadow] duration-500 ease-[var(--ease-machined)] sm:pl-5 ${
+          scrolled || open ? 'glass-strong max-w-[920px]' : 'max-w-[1180px] bg-transparent'
+        }`}
       >
-        <a href={href('overview')} aria-label="Kerb, overview" className="mr-auto shrink-0 rounded-[8px] sm:mr-4">
+        <a href={href('overview')} aria-label="Kerb, overview" className="mr-auto shrink-0 rounded-[8px] md:mr-0">
           <Logo />
         </a>
-        <ul ref={ul} className="relative hidden items-center rounded-[11px] bg-black/[0.045] p-1 md:flex">
+        <ul ref={ul} className="relative mx-auto hidden items-center rounded-full p-1 md:flex">
           {box && (
             <li
               aria-hidden
-              className="pointer-events-none absolute bottom-1 top-1 rounded-[8px] bg-white shadow-[inset_0_1px_0_rgb(255_255_255),0_1px_2px_rgb(12_14_18/0.12),0_4px_12px_-6px_rgb(12_14_18/0.3)] transition-[transform,width] duration-300 ease-[var(--ease-machined)]"
+              className="pointer-events-none absolute bottom-1 top-1 rounded-full bg-obsidian transition-[transform,width] duration-300 ease-[var(--ease-machined)]"
               style={{ left: 0, width: box.w, transform: `translateX(${box.x}px)` }}
             />
           )}
@@ -101,73 +113,110 @@ function Navbar({ current, onSearch }: { current: Page; onSearch: () => void }) 
                 data-page={n.page}
                 href={href(n.page)}
                 aria-current={current === n.page ? 'page' : undefined}
-                className={`relative z-[1] block rounded-[8px] px-4 py-1.5 text-[14px] font-medium transition-colors duration-200 ${current === n.page ? 'text-ink' : 'text-dim hover:text-ink'}`}
+                className={`relative z-[1] block rounded-full px-4 py-1.5 text-[14px] font-medium transition-colors duration-300 ${current === n.page ? 'text-white' : 'text-dim hover:text-ink'}`}
               >
                 {n.label}
               </a>
             </li>
           ))}
         </ul>
-        <div className="ml-auto flex items-center gap-1.5">
-          <span
-            className="hidden items-center gap-2 px-2 font-mono text-[12px] text-dim lg:inline-flex"
-            title="Proof data from BSC Testnet"
-          >
-            <span className="relative grid h-2 w-2 place-items-center" aria-hidden>
-              <span className="absolute h-2 w-2 rounded-full bg-teal/30" />
-              <span className="h-1.5 w-1.5 rounded-full bg-teal" />
-            </span>
-            chain {CHAIN_ID}
-          </span>
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={onSearch}
-            className="btn-glass inline-flex h-9 cursor-pointer items-center gap-2 rounded-[10px] px-3 text-[13px] text-dim"
-            aria-label="Open quick jump"
+            className="inline-grid h-10 w-10 cursor-pointer place-items-center rounded-full text-dim transition-colors hover:bg-black/[0.05] hover:text-ink"
+            aria-label="Search"
+            title={isMac ? 'Search (⌘K)' : 'Search (Ctrl K)'}
             aria-keyshortcuts="Control+K Meta+K"
           >
-            <Search size={14} aria-hidden />
-            <span className="hidden sm:inline">Jump to…</span>
-            <kbd className="hidden font-mono text-[11px] text-faint sm:inline">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
+            <Search size={17} aria-hidden />
+          </button>
+          <a
+            href={href('docs', 'quickstart')}
+            className="hidden h-10 items-center rounded-full bg-ink px-5 text-[14px] font-medium text-white transition-colors hover:bg-[#2a2e37] sm:inline-flex"
+          >
+            Get started
+          </a>
+          <button
+            type="button"
+            onClick={() => setOpen((o) => !o)}
+            aria-expanded={open}
+            aria-controls="mobile-menu"
+            aria-label={open ? 'Close menu' : 'Open menu'}
+            className="btn-glass inline-grid h-10 w-10 cursor-pointer place-items-center rounded-full md:hidden"
+          >
+            {open ? <X size={17} aria-hidden /> : <Menu size={17} aria-hidden />}
           </button>
         </div>
       </nav>
-      <MobileTabs current={current} />
+      {open && (
+        <div id="mobile-menu" className="glass-strong enter mx-auto mt-2 max-w-[920px] rounded-[24px] p-2 md:hidden">
+          <ul className="grid gap-1">
+            {NAV.map((n) => (
+              <li key={n.page}>
+                <a
+                  href={href(n.page)}
+                  aria-current={current === n.page ? 'page' : undefined}
+                  className={`block rounded-[16px] px-4 py-3 text-[16px] font-medium ${current === n.page ? 'bg-obsidian text-white' : 'text-ink'}`}
+                >
+                  {n.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </header>
-  );
-}
-
-/** Below md the four routes become a glass tab strip under the bar: always visible, no hidden menu. */
-function MobileTabs({ current }: { current: Page }) {
-  return (
-    <ul className="glass-strong mx-auto mt-2 grid max-w-[1320px] grid-cols-4 gap-1 rounded-[14px] p-1 md:hidden">
-      {NAV.map((n) => (
-        <li key={n.page}>
-          <a
-            href={href(n.page)}
-            aria-current={current === n.page ? 'page' : undefined}
-            className={`block rounded-[10px] py-2 text-center text-[13px] font-medium transition-colors duration-200 ${current === n.page ? 'bg-white text-ink shadow-[0_1px_2px_rgb(12_14_18/0.12)]' : 'text-dim'}`}
-          >
-            {n.label}
-          </a>
-        </li>
-      ))}
-    </ul>
   );
 }
 
 function Footer() {
   return (
-    <footer className="border-t hairline">
-      <div className="mx-auto grid max-w-[1320px] gap-3 px-4 py-8 text-[13px] text-dim sm:px-8 md:grid-cols-[auto_1fr_auto] md:items-center md:gap-8">
-        <Logo />
-        <p className="max-w-[70ch]">
-          Read-only portal. Every address, transaction and metric is read at build time from{' '}
-          <span className="font-mono text-ink">deployments/</span> and{' '}
-          <span className="font-mono text-ink">docs/TESTNET_BENCHMARKS.md</span>. No wallet, no keys, no transactions
-          from this page.
+    <footer className="mt-10 border-t hairline">
+      <div className="mx-auto flex max-w-[1320px] flex-col gap-6 px-4 py-8 sm:px-8 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:items-center">
+        <a
+          href={href('overview')}
+          aria-label="Kerb, overview"
+          className="self-start justify-self-start rounded-[8px] md:self-auto"
+        >
+          <Logo />
+        </a>
+        <nav aria-label="Footer">
+          <ul className="flex flex-wrap gap-x-7 gap-y-2 text-[14px] text-dim">
+            {NAV.map((n) => (
+              <li key={n.page}>
+                <a href={href(n.page)} className="transition-colors hover:text-ink">
+                  {n.label}
+                </a>
+              </li>
+            ))}
+            <li>
+              <a
+                href={scanAddr(contracts[0]!.address)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="transition-colors hover:text-ink"
+              >
+                BscScan
+              </a>
+            </li>
+            <li>
+              <a
+                href="https://x.com/KerbSec"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Kerb on X (@KerbSec)"
+                className="inline-flex items-center gap-1.5 transition-colors hover:text-ink"
+              >
+                <BrandIcon name="x" size={13} />
+                @KerbSec
+              </a>
+            </li>
+          </ul>
+        </nav>
+        <p className="text-[13px] text-faint md:justify-self-end">
+          © {new Date(meta.startedAt).getFullYear()} Kerb · BNB Chain testnet {CHAIN_ID}
         </p>
-        <p className="tabular font-mono text-[12px]">proof run {meta.startedAt.slice(0, 10)}</p>
       </div>
     </footer>
   );

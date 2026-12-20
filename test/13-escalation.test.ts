@@ -22,16 +22,31 @@ after(async () => {
   for (const a of open) await a.close();
 });
 
-async function api(opts: { escalationFile?: string; allowedHosts?: string[]; webhookUrl?: string; webhookSecret?: string; fetchImpl?: typeof fetch } = {}) {
+async function api(
+  opts: {
+    escalationFile?: string;
+    allowedHosts?: string[];
+    webhookUrl?: string;
+    webhookSecret?: string;
+    fetchImpl?: typeof fetch;
+    maxLogBlockRange?: bigint;
+    maxSseClients?: number;
+    maxRequestsPerMinute?: number;
+    fromBlock?: bigint;
+    publicClient?: Record<string, unknown>;
+    log?: (msg: string, detail?: string) => void;
+  } = {},
+) {
+  const { publicClient, ...rest } = opts;
   const a = new KerbApi({
-    publicClient: { getBlockNumber: async () => 0n, getContractEvents: async () => [] } as never,
+    publicClient: (publicClient ?? { getBlockNumber: async () => 0n, getContractEvents: async () => [] }) as never,
     vault: ZERO,
     token: ZERO,
     acl: ZERO,
     ownerApiToken: 'owner-tok',
     adapterApiToken: 'adapter-tok',
     pollMs: 60_000,
-    ...opts,
+    ...rest,
   });
   await a.loadEscalations();
   const base = await a.listen(0);
@@ -87,6 +102,78 @@ void describe('escalation path: adapter sink -> owner API', function () {
     const second = await api({ escalationFile: file });
     assert.equal(second.a.escalations.length, 1);
     assert.equal(second.a.escalations[0]!.txHash, TX);
+  });
+
+  void it('POST /api/escalations returns 400 on malformed JSON, extra fields, or non-string reqId', async function () {
+    const { a, base } = await api();
+    const hdr = { 'content-type': 'application/json', authorization: 'Bearer adapter-tok' };
+    const rBadJson = await fetch(`${base}/api/escalations`, { method: 'POST', headers: hdr, body: '{broken' });
+    assert.equal(rBadJson.status, 400);
+    assert.deepEqual(await rBadJson.json(), { error: 'bad json' });
+
+    const rExtra = await fetch(`${base}/api/escalations`, {
+      method: 'POST',
+      headers: hdr,
+      body: JSON.stringify({ compartment: K, reason: 'UNKNOWN_VENDOR', extra: 'nope' }),
+    });
+    assert.equal(rExtra.status, 400);
+    assert.deepEqual(await rExtra.json(), { error: 'bad escalation' });
+
+    const rObjReqId = await fetch(`${base}/api/escalations`, {
+      method: 'POST',
+      headers: hdr,
+      body: JSON.stringify({ compartment: K, reason: 'UNKNOWN_VENDOR', reqId: { leak: 1 } }),
+    });
+    assert.equal(rObjReqId.status, 400);
+    assert.equal(a.escalations.length, 0);
+  });
+});
+
+void describe('owner API hardening: sync chunking, rate limit, SSE cap', function () {
+  void it('sync() chunks block ranges and advances nextBlock only after each chunk succeeds', async function () {
+    const ranges: [bigint, bigint][] = [];
+    let failOn = 2;
+    const { a } = await api({
+      fromBlock: 10n,
+      maxLogBlockRange: 5n,
+      publicClient: {
+        getBlockNumber: async () => 22n,
+        getContractEvents: async ({ fromBlock, toBlock }: { fromBlock: bigint; toBlock: bigint }) => {
+          ranges.push([fromBlock, toBlock]);
+          if (ranges.length === failOn) throw new Error('rpc busy');
+          return [];
+        },
+      },
+    });
+    await assert.rejects(a.sync(), /rpc busy/);
+    assert.deepEqual(ranges, [
+      [10n, 14n],
+      [15n, 19n],
+    ]);
+    failOn = 99;
+    await a.sync();
+    assert.deepEqual(ranges, [
+      [10n, 14n],
+      [15n, 19n],
+      [15n, 19n],
+      [20n, 22n],
+    ]);
+  });
+
+  void it('enforces per-IP rate limit (429) and SSE client cap (503)', async function () {
+    const { base } = await api({ maxRequestsPerMinute: 2, maxSseClients: 1 });
+    assert.equal((await fetch(`${base}/health`)).status, 200);
+    assert.equal((await fetch(`${base}/health`)).status, 200);
+    assert.equal((await fetch(`${base}/health`)).status, 429);
+
+    const sseApi = await api({ maxRequestsPerMinute: 10, maxSseClients: 1 });
+    const ac1 = new AbortController();
+    const s1 = await fetch(`${sseApi.base}/api/trace`, { signal: ac1.signal });
+    assert.equal(s1.status, 200);
+    const s2 = await fetch(`${sseApi.base}/api/trace`);
+    assert.equal(s2.status, 503);
+    ac1.abort();
+    await s1.body?.cancel().catch(() => undefined);
   });
 });
 

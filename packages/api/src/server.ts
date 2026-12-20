@@ -4,10 +4,21 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 import { getAddress, type Address, type Hex, type PublicClient } from 'viem';
+import { z } from 'zod';
 
 import { KerbVaultAbi } from '../../adapter/src/abi/KerbVault.ts';
+import { redactUrls } from '../../adapter/src/config.ts';
 import type { Decryptor } from '../../adapter/src/crypto.ts';
 import { AdminError, AdminOp, SubmitBody, type AdminRelay } from './admin.ts';
+
+export const EscalationBody = z
+  .object({
+    compartment: z.string().regex(/^0x[0-9a-fA-F]{64}$/),
+    reason: z.string().regex(/^[A-Z_]{1,40}$/),
+    reqId: z.string().min(1).max(64).optional(),
+    txHash: z.string().regex(/^0x[0-9a-fA-F]{64}$/).optional(),
+  })
+  .strict();
 
 const ACL_ABI = [
   {
@@ -65,6 +76,14 @@ export interface KerbApiOptions {
   fetchImpl?: typeof fetch;
   fromBlock?: bigint;
   pollMs?: number;
+  /** Max blocks queried per getContractEvents call in sync() (default 5000). */
+  maxLogBlockRange?: bigint;
+  /** Max concurrent SSE clients on /api/trace (default 32). */
+  maxSseClients?: number;
+  /** Max HTTP requests per minute per client IP (default 120). */
+  maxRequestsPerMinute?: number;
+  /** Structured logger for sync/runtime errors (must never receive secrets or raw URLs with keys). */
+  log?: (msg: string, detail?: string) => void;
   /** Optional JSON file that keeps escalations across restarts (no secrets: ids, reasons, tx hashes only). */
   escalationFile?: string;
   /** Optional write path for owner actions (Passkey-authorised, relayer-paid). All routes need the owner token. */
@@ -92,17 +111,38 @@ export class KerbApi {
   private readonly sse = new Set<ServerResponse>();
   private nextBlock: bigint;
   private readonly hosts: Set<string>;
+  private readonly rateHits = new Map<string, { count: number; resetAt: number }>();
   private timer: NodeJS.Timeout | undefined;
   private server: Server | undefined;
+  private readonly log: (msg: string, detail?: string) => void;
 
   constructor(o: KerbApiOptions) {
     this.o = o;
     this.nextBlock = o.fromBlock ?? 0n;
     this.hosts = new Set(['127.0.0.1', 'localhost', '[::1]']);
+    this.log = o.log ?? ((msg, detail) => console.error(`[kerb-api] ${msg}${detail ? `: ${detail}` : ''}`));
     for (const h of o.allowedHosts ?? []) {
       const v = h.trim().toLowerCase();
       if (v) this.hosts.add(v.includes(':') && !v.startsWith('[') ? `[${v}]` : v);
     }
+  }
+
+  private rateAllowed(req: IncomingMessage): boolean {
+    const limit = this.o.maxRequestsPerMinute ?? 120;
+    if (limit <= 0) return true;
+    const now = Date.now();
+    const key = req.socket.remoteAddress ?? 'unknown';
+    const cur = this.rateHits.get(key);
+    if (!cur || now >= cur.resetAt) {
+      if (this.rateHits.size > 1000) {
+        for (const [k, v] of this.rateHits) if (now >= v.resetAt) this.rateHits.delete(k);
+      }
+      this.rateHits.set(key, { count: 1, resetAt: now + 60_000 });
+      return true;
+    }
+    if (cur.count >= limit) return false;
+    cur.count++;
+    return true;
   }
 
   /** Host header check (hostname only, port ignored). Missing or unknown Host is refused. */
@@ -115,37 +155,49 @@ export class KerbApi {
     }
   }
 
-  /** Pull new vault logs since the last sync. Deterministic, used by the poller and by tests. */
+  /** Pull new vault logs since the last sync in bounded chunks. Deterministic, used by the poller and by tests. */
   async sync(): Promise<number> {
     const latest = await this.o.publicClient.getBlockNumber();
     if (latest < this.nextBlock) return 0;
-    const logs = await this.o.publicClient.getContractEvents({ address: this.o.vault, abi: KerbVaultAbi, fromBlock: this.nextBlock, toBlock: latest });
+    const chunk = this.o.maxLogBlockRange ?? 5_000n;
+    const step = chunk > 0n ? chunk : 5_000n;
+    let total = 0;
     const gasCache = new Map<Hex, bigint>();
-    for (const l of logs) {
-      const txHash = l.transactionHash as Hex;
-      // a failed earlier pass is retried from the same block; skip what it already handled
-      if (this.trace.some((t) => t.id === `${txHash}:${l.logIndex}`)) continue;
-      if (!gasCache.has(txHash)) gasCache.set(txHash, (await this.o.publicClient.getTransactionReceipt({ hash: txHash })).gasUsed);
-      const a = (l as unknown as { args: Record<string, unknown> }).args;
-      const ev: TraceEvent = {
-        id: `${txHash}:${l.logIndex}`,
-        event: (l as unknown as { eventName: string }).eventName,
-        txHash,
-        blockNumber: l.blockNumber!.toString(),
-        gasUsed: gasCache.get(txHash)!.toString(),
-      };
-      if (typeof a.k === 'string') ev.compartment = a.k as Hex;
-      if (typeof a.recipient === 'string') ev.recipient = a.recipient as Address;
-      if (typeof a.h402 === 'string') ev.h402 = a.h402 as Hex;
-      if (typeof a.settledHandle === 'string') ev.settledHandle = a.settledHandle as Hex;
-      if (typeof a.paused === 'boolean') ev.extra = { paused: a.paused };
-      // escalation check first: if it throws, the event is not marked handled and the next pass retries it
-      if (ev.event === 'SpendSettled' && ev.compartment) await this.checkEscalation(ev.compartment, txHash);
-      this.push(ev);
+    while (this.nextBlock <= latest) {
+      const toBlock = this.nextBlock + step - 1n < latest ? this.nextBlock + step - 1n : latest;
+      const logs = await this.o.publicClient.getContractEvents({
+        address: this.o.vault,
+        abi: KerbVaultAbi,
+        fromBlock: this.nextBlock,
+        toBlock,
+      });
+      for (const l of logs) {
+        const txHash = l.transactionHash as Hex;
+        // a failed earlier pass is retried from the same block; skip what it already handled
+        if (this.trace.some((t) => t.id === `${txHash}:${l.logIndex}`)) continue;
+        if (!gasCache.has(txHash)) gasCache.set(txHash, (await this.o.publicClient.getTransactionReceipt({ hash: txHash })).gasUsed);
+        const a = (l as unknown as { args: Record<string, unknown> }).args;
+        const ev: TraceEvent = {
+          id: `${txHash}:${l.logIndex}`,
+          event: (l as unknown as { eventName: string }).eventName,
+          txHash,
+          blockNumber: l.blockNumber!.toString(),
+          gasUsed: gasCache.get(txHash)!.toString(),
+        };
+        if (typeof a.k === 'string') ev.compartment = a.k as Hex;
+        if (typeof a.recipient === 'string') ev.recipient = a.recipient as Address;
+        if (typeof a.h402 === 'string') ev.h402 = a.h402 as Hex;
+        if (typeof a.settledHandle === 'string') ev.settledHandle = a.settledHandle as Hex;
+        if (typeof a.paused === 'boolean') ev.extra = { paused: a.paused };
+        // escalation check first: if it throws, the event is not marked handled and the next pass retries it
+        if (ev.event === 'SpendSettled' && ev.compartment) await this.checkEscalation(ev.compartment, txHash);
+        this.push(ev);
+      }
+      total += logs.length;
+      // advance only after every log in the chunk was handled, so a mid-loop failure never drops events
+      this.nextBlock = toBlock + 1n;
     }
-    // advance only after every log in the range was handled, so a mid-loop failure never drops events
-    this.nextBlock = latest + 1n;
-    return logs.length;
+    return total;
   }
 
   private push(ev: TraceEvent) {
@@ -279,10 +331,14 @@ export class KerbApi {
     };
     try {
       if (!this.hostAllowed(req.headers.host)) return json(421, { error: 'host not allowed' });
+      if (!this.rateAllowed(req)) return json(429, { error: 'rate limit' });
       if (req.method === 'GET' && url.pathname === '/health') return json(200, { ok: true, vault: getAddress(this.o.vault) });
       if (req.method === 'GET' && url.pathname === '/api/trace/recent') return json(200, this.trace);
       if (req.method === 'GET' && url.pathname === '/api/trace') {
+        const maxSse = this.o.maxSseClients ?? 32;
+        if (this.sse.size >= maxSse) return json(503, { error: 'too many streams' });
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
+        res.flushHeaders();
         for (const ev of this.trace) res.write(`id: ${ev.id}\nevent: kerb\ndata: ${JSON.stringify(ev)}\n\n`);
         this.sse.add(res);
         req.on('close', () => this.sse.delete(res));
@@ -303,15 +359,19 @@ export class KerbApi {
         }
         if (req.method === 'POST') {
           if (!this.authed(req, this.o.adapterApiToken)) return json(401, { error: 'adapter token required' });
-          const body = JSON.parse(await readBody(req)) as { compartment?: string; reason?: string; reqId?: string; txHash?: string };
-          if (!body.compartment || !/^0x[0-9a-fA-F]{64}$/.test(body.compartment) || !body.reason || !/^[A-Z_]{1,40}$/.test(body.reason)) {
-            return json(400, { error: 'bad escalation' });
+          let raw: unknown;
+          try {
+            raw = JSON.parse(await readBody(req));
+          } catch {
+            return json(400, { error: 'bad json' });
           }
+          const parsed = EscalationBody.safeParse(raw);
+          if (!parsed.success) return json(400, { error: 'bad escalation' });
           await this.addEscalation({
-            compartment: body.compartment as Hex,
-            reason: body.reason,
-            ...(body.reqId ? { reqId: String(body.reqId).slice(0, 64) } : {}),
-            ...(body.txHash && /^0x[0-9a-fA-F]{64}$/.test(body.txHash) ? { txHash: body.txHash as Hex } : {}),
+            compartment: parsed.data.compartment as Hex,
+            reason: parsed.data.reason,
+            ...(parsed.data.reqId ? { reqId: parsed.data.reqId } : {}),
+            ...(parsed.data.txHash ? { txHash: parsed.data.txHash as Hex } : {}),
           });
           return json(202, { ok: true });
         }
@@ -352,7 +412,14 @@ export class KerbApi {
 
   listen(port: number, host = '127.0.0.1'): Promise<string> {
     this.server = createServer((q, s) => void this.handle(q, s));
-    this.timer = setInterval(() => void this.sync().catch(() => undefined), this.o.pollMs ?? 3_000);
+    this.timer = setInterval(
+      () =>
+        void this.sync().catch((e: unknown) => {
+          const msg = e instanceof Error ? redactUrls(e.message) : 'unknown error';
+          this.log('sync failed', msg);
+        }),
+      this.o.pollMs ?? 3_000,
+    );
     return new Promise((resolve) =>
       this.server!.listen(port, host, () => {
         const a = this.server!.address();

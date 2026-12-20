@@ -2,7 +2,9 @@
 import benchmarksMd from '../../docs/TESTNET_BENCHMARKS.md?raw';
 import mockTestOutput from '../../docs/phase2-test-output.txt?raw';
 import deployment from '../../deployments/bsc-testnet.json';
+import gatewayDeployment from '../../deployments/bsc-testnet-gateway.json';
 import proof from '../../deployments/bsc-testnet-proof.json';
+import smoke from '../../deployments/bsc-testnet-smoke.json';
 
 export type TxRow = {
   label: string;
@@ -26,13 +28,20 @@ export const scanTx = (h: string) => `https://testnet.bscscan.com/tx/${h}`;
 export const scanAddr = (a: string) => `https://testnet.bscscan.com/address/${a}`;
 
 const c = deployment.contracts as Record<string, { address: string; txHash: string; gasUsed: string }>;
+const gw = gatewayDeployment.ConfidentialKerbGateway as { address: string; txHash: string; gasUsed: string };
 export const contracts: { name: string; address: string; deployTx?: string; gasUsed?: bigint }[] = [
   { name: 'KerbVault', address: c.KerbVault.address, deployTx: c.KerbVault.txHash, gasUsed: BigInt(c.KerbVault.gasUsed) },
   { name: 'RIP7212PasskeyVerifier', address: c.RIP7212PasskeyVerifier.address, deployTx: c.RIP7212PasskeyVerifier.txHash, gasUsed: BigInt(c.RIP7212PasskeyVerifier.gasUsed) },
   { name: 'SaltedVendorGate', address: c.SaltedVendorGate.address, deployTx: c.SaltedVendorGate.txHash, gasUsed: BigInt(c.SaltedVendorGate.gasUsed) },
+  { name: 'ConfidentialKerbGateway', address: gw.address, deployTx: gw.txHash, gasUsed: BigInt(gw.gasUsed) },
   { name: 'cUSDCMock', address: proof.meta.token },
   { name: 'USDCMock', address: proof.meta.underlying },
 ];
+
+export type SmokeTx = { label: string; txHash: string; bscscan: string; status: string; blockNumber: string; gasUsed: string };
+export const smokeMeta = smoke.meta;
+export const smokeTxs = smoke.txs as SmokeTx[];
+export const smokeChecks = smoke.checks as { name: string; pass: boolean }[];
 
 export const meta = proof.meta;
 export const before = proof.before as TxRow[];
@@ -101,7 +110,8 @@ export const mcpColdRow = latency.find((l) => l.what.startsWith('kerb-mcp stdio'
 
 // --- formatting
 export const fmtGas = (g: bigint) => g.toLocaleString('en-US');
-export const fmtS = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+// -1 (or any non-positive value) means "not recorded" in the proof JSON: show a dash, never "-0.0 s".
+export const fmtS = (ms: number) => (Number.isFinite(ms) && ms > 0 ? `${(ms / 1000).toFixed(1)} s` : '–');
 export const short = (h: string, n = 4) => `${h.slice(0, 2 + n)}…${h.slice(-n)}`;
 
 // --- unified ledger for the execution console

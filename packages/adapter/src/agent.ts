@@ -178,7 +178,12 @@ export class KerbAgent {
         deadline: block.timestamp + BigInt(this.o.deadlineSec),
         nonce,
       };
-      const txHash = await this.sendSpend([this.o.compartment, intent, enc.handle, enc.inputProof, encodeAbiParameters([{ type: 'bytes32' }], [vendor.salt])]);
+      const txHash = await this.sendTx({
+        to: this.o.vault,
+        abi: KerbVaultAbi,
+        functionName: 'spend',
+        args: [this.o.compartment, intent, enc.handle, enc.inputProof, encodeAbiParameters([{ type: 'bytes32' }], [vendor.salt])],
+      });
       let receipt;
       try {
         receipt = await this.o.publicClient.waitForTransactionReceipt({ hash: txHash, timeout: this.o.receiptTimeoutMs });
@@ -193,24 +198,24 @@ export class KerbAgent {
   }
 
   /**
-   * Broadcast exactly one spend tx. With a paymaster that sponsors it: gasPrice 0, nonce from the paymaster, sent to
-   * the paymaster RPC. If that send fails the tx may still land, so it surfaces as TX_UNCONFIRMED (never re-sent,
-   * never re-paid from the agent key). Sponsorship is decided before anything is signed; if it is unavailable the
-   * agent pays its own gas, or with sponsorOnly the spend is refused before any broadcast.
+   * Broadcast exactly one spend or escrow-open tx. With a paymaster that sponsors it: gasPrice 0, nonce from the
+   * paymaster, sent to the paymaster RPC. If that send fails the tx may still land, so it surfaces as TX_UNCONFIRMED
+   * (never re-sent, never re-paid from the agent key). Sponsorship is decided before anything is signed; if it is
+   * unavailable the agent pays its own gas, or with sponsorOnly the call is refused before any broadcast.
    */
-  private async sendSpend(args: readonly unknown[]): Promise<Hex> {
+  private async sendTx(tx: { to: Address; abi: typeof KerbVaultAbi | typeof ConfidentialKerbGatewayAbi; functionName: 'spend' | 'openEscrow'; args: readonly unknown[] }): Promise<Hex> {
     const wc = this.o.walletClient;
     const pm = this.o.paymaster;
     const selfPaid = () =>
-      wc.writeContract({ address: this.o.vault, abi: KerbVaultAbi, functionName: 'spend', args: args as never, chain: wc.chain, account: wc.account });
+      wc.writeContract({ address: tx.to, abi: tx.abi, functionName: tx.functionName, args: tx.args as never, chain: wc.chain, account: wc.account } as never);
     if (!pm) return selfPaid();
 
-    const data = encodeFunctionData({ abi: KerbVaultAbi, functionName: 'spend', args: args as never });
+    const data = encodeFunctionData({ abi: tx.abi, functionName: tx.functionName, args: tx.args as never } as never);
     let plan: { gas: bigint; nonce: number } | undefined;
     try {
-      const est = await this.o.publicClient.estimateGas({ account: wc.account.address, to: this.o.vault, data });
+      const est = await this.o.publicClient.estimateGas({ account: wc.account.address, to: tx.to, data });
       const gas = (est * 12n) / 10n; // FHE ops make gas vary a little between estimate and inclusion
-      if (await pm.isSponsorable({ from: wc.account.address, to: this.o.vault, data, value: '0x0', gas: toHex(gas) })) {
+      if (await pm.isSponsorable({ from: wc.account.address, to: tx.to, data, value: '0x0', gas: toHex(gas) })) {
         plan = { gas, nonce: await pm.nonce(wc.account.address) };
       }
     } catch (e) {
@@ -223,7 +228,7 @@ export class KerbAgent {
     const raw = await wc.signTransaction({
       account: wc.account,
       chain: wc.chain,
-      to: this.o.vault,
+      to: tx.to,
       data,
       value: 0n,
       gas: plan.gas,
@@ -379,14 +384,11 @@ export class KerbAgent {
         ttl: BigInt(esc.ttlSec),
       };
       const salt = (s: Hex) => encodeAbiParameters([{ type: 'bytes32' }], [s]);
-      const wc = this.o.walletClient;
-      const txHash = await wc.writeContract({
-        address: esc.gateway,
+      const txHash = await this.sendTx({
+        to: esc.gateway,
         abi: ConfidentialKerbGatewayAbi,
         functionName: 'openEscrow',
         args: [req, enc.handle, enc.inputProof, salt(gw.salt), salt(merchant.salt)],
-        chain: wc.chain,
-        account: wc.account,
       });
       const receipt = await this.o.publicClient.waitForTransactionReceipt({ hash: txHash, timeout: this.o.receiptTimeoutMs }).catch(() => undefined);
       if (!receipt) throw new KerbAdapterError('TX_UNCONFIRMED', txHash);

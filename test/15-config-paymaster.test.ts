@@ -100,9 +100,12 @@ void describe('KERB_PROFILE and RPC failover', function () {
 
 const AGENT_KEY = `0x${'59'.repeat(32)}` as Hex;
 const VAULT = '0x00000000000000000000000000000000000000aa' as Address;
+const GATEWAY = '0x00000000000000000000000000000000000000cc' as Address;
 const MERCHANT = '0x00000000000000000000000000000000000000bb' as Address;
 const K = `0x${'11'.repeat(32)}` as Hex;
+const KE = `0x${'12'.repeat(32)}` as Hex;
 const SALT = `0x${'22'.repeat(32)}` as Hex;
+const GSALT = `0x${'23'.repeat(32)}` as Hex;
 
 function fakePaymaster(opts: { sponsorable?: boolean; sendFails?: boolean; down?: boolean }) {
   const seen: { method: string; params: unknown[] }[] = [];
@@ -166,14 +169,19 @@ async function agentWith(pmOpts: Parameters<typeof fakePaymaster>[0], sponsorOnl
     publicClient: publicClient as never,
     walletClient,
     encryptor: { encryptU64: async () => ({ handle: `0x${'33'.repeat(32)}` as Hex, inputProof: '0x01' as Hex }) },
-    vendors: new VendorBook([{ recipient: MERCHANT, catId: 1, salt: SALT }]),
+    vendors: new VendorBook([
+      { recipient: MERCHANT, catId: 1, salt: SALT },
+      { recipient: GATEWAY, catId: 1, salt: GSALT },
+    ]),
     store: await JsonStore.open(),
     paymaster: pm,
     sponsorOnly,
+    escrow: { gateway: GATEWAY, compartment: KE, ttlSec: 3600 },
     receiptTimeoutMs: 200,
   });
   const spend = () => agent.spendOnChain({ recipient: MERCHANT, catId: 1, amount: 5n, h402: `0x${'44'.repeat(32)}` as Hex });
-  return { agent, seen, chain, spend };
+  const openEscrow = () => agent.openEscrowOnChain({ recipient: MERCHANT, catId: 1, amount: 5n, h402: `0x${'45'.repeat(32)}` as Hex });
+  return { agent, seen, chain, spend, openEscrow };
 }
 
 void describe('BEP-414 paymaster: sponsored spend gas', function () {
@@ -217,6 +225,20 @@ void describe('BEP-414 paymaster: sponsored spend gas', function () {
     assert.equal(a.chain.sent.length, 1);
     const b = await agentWith({ down: true }, true);
     await assert.rejects(b.spend(), (e: { code: string }) => e.code === 'NOT_SPONSORED');
+    assert.equal(b.chain.sent.length, 0);
+  });
+
+  void it('openEscrowOnChain routes through the paymaster and respects sponsorOnly', async function () {
+    const a = await agentWith({ sponsorable: true });
+    await assert.rejects(a.openEscrow(), (e: { code: string; txHash: Hex }) => e.code === 'TX_UNCONFIRMED' && /^0x[0-9a-f]{64}$/.test(e.txHash));
+    assert.deepEqual(a.seen.map((s) => s.method), ['pm_isSponsorable', 'eth_getTransactionCount', 'eth_sendRawTransaction']);
+    const tx = parseTransaction(a.seen[2]!.params[0] as Hex);
+    assert.equal(tx.gasPrice ?? 0n, 0n);
+    assert.equal(tx.to?.toLowerCase(), GATEWAY);
+    assert.equal(a.chain.sent.length, 0);
+
+    const b = await agentWith({ sponsorable: false }, true);
+    await assert.rejects(b.openEscrow(), (e: { code: string }) => e.code === 'NOT_SPONSORED');
     assert.equal(b.chain.sent.length, 0);
   });
 });

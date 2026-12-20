@@ -16,7 +16,7 @@ const STAGES: Stage[] = [
     key: 'agent',
     name: 'AI agent',
     where: 'Any MCP client',
-    holds: <>A prompt, tool outputs, and two tools. No key, no caps, no salts.</>,
+    holds: <>A prompt, tool outputs, and two tools (three with escrow gateway). No key, no caps, no salts.</>,
     trust: 'Untrusted. Assume any tool output can carry a prompt injection.',
     failClosed: 'It can only ask. Inputs are Zod-strict; there is no parameter for a limit or a recipient.',
   },
@@ -142,7 +142,7 @@ function StageCard({
         dark ? 'obsidian' : 'glass'
       } ${onSelect ? 'cursor-pointer' : ''} ${active ? (dark ? 'ring-2 ring-white/30' : 'ring-2 ring-ink/70') : ''}`}
     >
-      <span className={`micro ${dark ? 'text-white/45' : ''}`}>{s.where}</span>
+      <span className={`micro ${dark ? 'text-white/65' : ''}`}>{s.where}</span>
       <span className={`mt-2 text-[19px] font-semibold tracking-[-0.02em] ${dark ? 'text-white' : 'text-ink'}`}>
         {s.name}
       </span>

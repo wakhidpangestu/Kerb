@@ -4,6 +4,8 @@
  * Run it on the owner's machine, never in the agent's process or sandbox.
  * Never logs a value read from the environment; only the listen address and derived addresses.
  */
+import { readFile } from 'node:fs/promises';
+
 import { ZamaSDK, memoryStorage } from '@zama-fhe/sdk';
 import { bscTestnet as zamaBscTestnet, type FheChain } from '@zama-fhe/sdk/chains';
 import { node } from '@zama-fhe/sdk/node';
@@ -24,17 +26,22 @@ const DEFAULT_CUSDC = '0xbD875FBC6048461f703691793049Da082CeF9e78' as Address;
 // The owner API never needs agent, deployer or merchant keys. Drop them if a shared .env carried them in.
 for (const k of ['AGENT_PRIVATE_KEY', 'DEPLOYER_PRIVATE_KEY', 'MERCHANT_PRIVATE_KEY']) delete process.env[k];
 
-function need(name: string): string {
-  const v = process.env[name];
-  if (!v) throw new Error(`missing env ${name}`);
-  return v;
+async function vaultAddress(): Promise<Address> {
+  if (process.env.KERB_VAULT_ADDRESS) return getAddress(process.env.KERB_VAULT_ADDRESS);
+  const d = JSON.parse(await readFile('deployments/bsc-testnet.json', 'utf8')) as {
+    contracts?: Record<string, string | { address: string }>;
+  };
+  const v = d.contracts?.KerbVault;
+  const a = typeof v === 'string' ? v : v?.address;
+  if (!a) throw new Error('KerbVault address not found (set KERB_VAULT_ADDRESS)');
+  return getAddress(a);
 }
 
 const urls = rpcUrls(process.env, zamaBscTestnet.network);
 const rpc = urls[0]!;
 const transport = rpcTransport(urls);
 const publicClient = createPublicClient({ chain: bscTestnet, transport });
-const vault = getAddress(need('KERB_VAULT_ADDRESS'));
+const vault = await vaultAddress();
 const port = Number(process.env.API_PORT ?? 8787);
 if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('API_PORT must be an integer port');
 
@@ -106,10 +113,19 @@ console.error(
   `[kerb-api] listening on ${addr} (owner decrypt: ${ownerDecryptor ? 'on' : 'off'}, owner token: ${process.env.OWNER_API_TOKEN ? 'set' : 'unset'}, adapter token: ${process.env.KERB_ADAPTER_API_TOKEN ? 'set' : 'unset'}, admin relay: ${admin ? admin.relayer : 'off'}, webhook signing: ${process.env.ESCALATION_WEBHOOK_SECRET ? 'on' : 'off'}, restored escalations: ${restored})`,
 );
 
-const stop = () => {
-  void api.close();
-  sdk?.terminate();
-  process.exit(0);
+let stopping = false;
+const stop = async () => {
+  if (stopping) return;
+  stopping = true;
+  const force = setTimeout(() => process.exit(1), 5_000);
+  force.unref();
+  try {
+    await api.close();
+  } finally {
+    sdk?.terminate();
+    clearTimeout(force);
+    process.exit(0);
+  }
 };
-process.on('SIGTERM', stop);
-process.on('SIGINT', stop);
+process.on('SIGTERM', () => void stop());
+process.on('SIGINT', () => void stop());

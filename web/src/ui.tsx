@@ -1,40 +1,68 @@
-import { Check, Copy, ExternalLink, X } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Check, Copy, ExternalLink, X } from './icons.tsx';
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { createPortal } from 'react-dom';
 
 import { scanAddr, scanTx, short } from './data.ts';
 
-// --- hash router: #/overview, #/playground[/preset], #/proofs[/txHash], #/docs[/section]
+// --- path router: /overview, /playground[/preset], /proofs[/txHash], /docs[/section]
 export type Page = 'overview' | 'playground' | 'proofs' | 'docs';
 export type Route = { page: Page; sub?: string };
 const PAGES: readonly Page[] = ['overview', 'playground', 'proofs', 'docs'];
 
-function parse(hash: string): Route {
-  const [p, sub] = hash.replace(/^#\/?/, '').split('/');
+function parse(pathname: string): Route {
+  const [p, sub] = pathname.replace(/^\/+/, '').split('/');
   const page = PAGES.includes(p as Page) ? (p as Page) : 'overview';
   return sub ? { page, sub: decodeURIComponent(sub) } : { page };
 }
 
 export function useRoute(): Route {
-  const [r, setR] = useState(() => parse(window.location.hash));
+  const [r, setR] = useState(() => parse(window.location.pathname));
   useEffect(() => {
-    let prev = parse(window.location.hash).page;
+    let prev = parse(window.location.pathname).page;
     const on = () => {
-      const next = parse(window.location.hash);
+      const next = parse(window.location.pathname);
       setR(next);
       // only reset scroll when the page itself changes, not when a drawer or preset opens
-      if (next.page !== prev) window.scrollTo({ top: 0 });
+      if (next.page !== prev) window.scrollTo({ top: 0, behavior: 'instant' });
       prev = next.page;
     };
-    window.addEventListener('hashchange', on);
-    return () => window.removeEventListener('hashchange', on);
+    // back and forward, plus our own pushState below
+    window.addEventListener('popstate', on);
+    // in-app links are plain <a href="/page">; keep them inside the app (no reload) unless a modifier key is held
+    const click = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as Element | null)?.closest?.('a');
+      if (!a || a.target || a.hasAttribute('download')) return;
+      const url = new URL(a.href, window.location.href);
+      if (url.origin !== window.location.origin || !PAGES.includes(url.pathname.split('/')[1] as Page)) return;
+      e.preventDefault();
+      go(
+        url.pathname.split('/')[1] as Page,
+        url.pathname.split('/')[2] && decodeURIComponent(url.pathname.split('/')[2]),
+      );
+    };
+    document.addEventListener('click', click);
+    return () => {
+      window.removeEventListener('popstate', on);
+      document.removeEventListener('click', click);
+    };
   }, []);
   return r;
 }
 
-export const href = (page: Page, sub?: string) => `#/${page}${sub ? `/${encodeURIComponent(sub)}` : ''}`;
+export const href = (page: Page, sub?: string) => `/${page}${sub ? `/${encodeURIComponent(sub)}` : ''}`;
 export const go = (page: Page, sub?: string) => {
-  window.location.hash = href(page, sub);
+  window.history.pushState({}, '', href(page, sub));
+  window.dispatchEvent(new PopStateEvent('popstate'));
 };
 
 export const useReducedMotion = () => {
@@ -189,20 +217,22 @@ function CodeLine({ line, lang }: { line: string; lang: string }) {
   );
 }
 
-// --- brand: the official Kerb mark (web/public/kerb-logo-*.webp) + wordmark
+// --- brand: the Kerb claw mark on a transparent background (web/public/kerb-mark-*.png) + wordmark
 export function Logo({ size = 28 }: { size?: number }) {
   return (
-    <span className="inline-flex items-center gap-2.5">
+    <span className="inline-flex items-center gap-1.5">
       <img
-        src="/kerb-logo-128.webp"
-        srcSet="/kerb-logo-128.webp 1x, /kerb-logo-256.webp 2x, /kerb-logo-512.webp 4x"
+        src="/kerb-mark-64.png"
+        srcSet="/kerb-mark-64.png 1x, /kerb-mark-128.png 2x, /kerb-mark-256.png 4x"
         width={size}
         height={size}
         alt=""
         decoding="async"
-        className="shrink-0 rounded-[7px] shadow-[0_1px_2px_rgb(12_14_18/0.25)]"
+        className="shrink-0"
       />
-      <span className="text-[17px] font-semibold tracking-[-0.03em] text-ink">Kerb</span>
+      <span className="block translate-y-px text-[17px] font-semibold leading-none tracking-[-0.03em] text-ink">
+        Kerb
+      </span>
     </span>
   );
 }
@@ -242,6 +272,26 @@ export function StatusDot({
   );
 }
 
+const CHIP: Record<Status, string> = {
+  allowed: 'bg-teal-soft text-teal',
+  live: 'bg-teal-soft text-teal',
+  blocked: 'bg-ember-soft text-ember',
+  neutral: 'bg-black/[0.05] text-dim',
+  roadmap: 'bg-black/[0.04] text-dim',
+  cipher: 'bg-cipher-soft text-cipher',
+};
+/** Tinted status pill for tables and dense lists. */
+export function StatusChip({ status, children }: { status: Status; children: ReactNode }) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12.5px] font-medium ${CHIP[status]}`}
+    >
+      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${DOT[status]}`} aria-hidden />
+      {children}
+    </span>
+  );
+}
+
 export const Cipher = ({ children }: { children: ReactNode }) => (
   <code className="cipher text-[0.9em]">{children}</code>
 );
@@ -254,9 +304,9 @@ export function TxLink({ hash, label, className = '' }: { hash: string; label?: 
     <a
       href={scanTx(hash)}
       target="_blank"
-      rel="noreferrer"
+      rel="noopener noreferrer"
       onClick={(e) => e.stopPropagation()}
-      className={`tabular inline-flex items-center gap-1 font-mono text-[13px] text-ink underline decoration-line-strong underline-offset-[3px] hover:decoration-ink ${className}`}
+      className={`tabular relative inline-flex items-center gap-1 font-mono text-[13px] text-ink underline decoration-line-strong underline-offset-[3px] hover:decoration-ink ${className}`}
     >
       {label ?? short(hash)}
       <ExternalLink size={11} className="text-dim" aria-hidden />
@@ -270,7 +320,7 @@ export function AddrLink({ address, chars = 6 }: { address: string; chars?: numb
     <a
       href={scanAddr(address) + '#code'}
       target="_blank"
-      rel="noreferrer"
+      rel="noopener noreferrer"
       className="tabular inline-flex items-center gap-1 font-mono text-[13px] text-ink underline decoration-line-strong underline-offset-[3px] hover:decoration-ink"
     >
       {short(address, chars)}
@@ -329,19 +379,19 @@ export function Segmented<T extends string>({
     onChange(next.key);
     wrap.current?.querySelector<HTMLElement>(`[data-key="${next.key}"]`)?.focus();
   };
-  const pad = size === 'sm' ? 'px-3 py-1.5 text-[13px]' : 'px-3.5 py-2 text-[14px]';
+  const pad = size === 'sm' ? 'px-3.5 py-1.5 text-[13px]' : 'px-4 py-2 text-[14px]';
   return (
     <div
       ref={wrap}
       role={role}
       aria-label={label}
       onKeyDown={onKey}
-      className={`relative inline-flex max-w-full overflow-x-auto rounded-[12px] bg-black/[0.05] p-1 shadow-[inset_0_1px_2px_rgb(12_14_18/0.08)] ${className}`}
+      className={`relative inline-flex max-w-full overflow-x-auto rounded-full bg-white p-1 shadow-[0_0_0_1px_var(--color-line),0_1px_2px_rgb(12_14_18/0.05)] ${className}`}
     >
       {box && (
         <span
           aria-hidden
-          className="glass-strong absolute bottom-1 top-1 rounded-[9px] transition-[transform,width] duration-300 ease-[var(--ease-machined)]"
+          className="absolute bottom-1 top-1 rounded-full bg-obsidian transition-[transform,width] duration-300 ease-[var(--ease-machined)]"
           style={{ transform: `translateX(${box.x - 4}px)`, width: box.w, left: 4 }}
         />
       )}
@@ -358,8 +408,8 @@ export function Segmented<T extends string>({
             aria-checked={role === 'radiogroup' ? active : undefined}
             tabIndex={active || (!items.some((x) => x.key === value) && it === items[0]) ? 0 : -1}
             onClick={() => onChange(it.key)}
-            className={`relative z-[1] shrink-0 cursor-pointer whitespace-nowrap rounded-[9px] font-medium transition-colors duration-200 ${pad} ${
-              active ? 'text-ink' : 'text-dim hover:text-ink'
+            className={`relative z-[1] shrink-0 cursor-pointer whitespace-nowrap rounded-full font-medium transition-colors duration-300 ${pad} ${
+              active ? 'text-white [&_*]:!text-white/60' : 'text-dim hover:text-ink'
             }`}
           >
             {it.label}
@@ -454,5 +504,21 @@ export function Spec({ k, children }: { k: string; children: ReactNode }) {
       <dt className="micro">{k}</dt>
       <dd className="min-w-0 text-[14px] text-ink">{children}</dd>
     </div>
+  );
+}
+
+/** A heading line split into words; each word gets --i so CSS can stagger the blur-in (see [data-words]). */
+export function Line({ text, start = 0, className }: { text: string; start?: number; className?: string }) {
+  return (
+    <span className={className}>
+      {text.split(' ').map((w, i) => (
+        <Fragment key={i}>
+          {i > 0 && ' '}
+          <span className="w" style={{ '--i': start + i } as CSSProperties}>
+            {w}
+          </span>
+        </Fragment>
+      ))}
+    </span>
   );
 }
