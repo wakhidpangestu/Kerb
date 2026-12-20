@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 
 import { encodeAbiParameters, keccak256, toHex, type Hex } from 'viem';
 
-import { K1, ROOT, SESSION_CFG_TUPLE, standard } from '../test-utils/helpers.js';
+import { K1, ROOT, SESSION_CFG_TUPLE, standard } from './helpers.js';
 
 const USDC = 1_000_000n;
 

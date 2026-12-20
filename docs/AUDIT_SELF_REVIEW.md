@@ -1,6 +1,6 @@
 # Kerb self-review (Phase 4)
 
-Scope: the code at commit `e4de5a5` and the live BSC Testnet (chain 97) run of 2026-12-17. Evidence: `deployments/bsc-testnet-proof.json`, `docs/TESTNET_BENCHMARKS.md`, `docs/PHASE3_CHECKPOINT.md`, and the local suite (66/66 passing). This is a self-review by the builder, not a third-party audit.
+Scope: the code at commit `e4de5a5` and the live BSC Testnet (chain 97) run of 2026-12-17. Evidence: `deployments/bsc-testnet-proof.json`, `docs/TESTNET_BENCHMARKS.md`, and the local suite (66/66 passing at the time). This is a self-review by the builder, not a third-party audit.
 
 Deployed: KerbVault `0xcdb052b0ca06154ca71a26837df208ebecff8bcc`, RIP7212PasskeyVerifier `0xed38c8a7b8a01c59de70f095170133e9e8226767`, SaltedVendorGate `0xb7f14c36983e702a3460f3f52f1e15bbd30315af`.
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { K1, standard } from '../test-utils/helpers.js';
+import { K1, standard } from './helpers.js';
 
 const USDC = 1_000_000n;
 

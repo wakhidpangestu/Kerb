@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 
 import { keccak256, toHex, type Hex } from 'viem';
 
-import { K1, K2, ROOT, SALT, setup, standard } from '../test-utils/helpers.js';
+import { K1, K2, ROOT, SALT, setup, standard } from './helpers.js';
 
 const USDC = 1_000_000n; // 6 decimals
 

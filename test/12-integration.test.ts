@@ -12,7 +12,7 @@ import { JsonStore } from '../packages/adapter/src/store.ts';
 import { VendorBook } from '../packages/adapter/src/vendorBook.ts';
 import { KerbApi } from '../packages/api/src/server.ts';
 import { createKerbMcpServer } from '../packages/mcp/src/server.ts';
-import { K1, LOCAL_ACL, SALT, mockCrypto, standard } from '../test-utils/helpers.js';
+import { K1, LOCAL_ACL, SALT, mockCrypto, standard } from './helpers.js';
 
 const USDC = 1_000_000n;
 const servers: { close: () => unknown }[] = [];

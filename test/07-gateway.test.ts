@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 
 import { encodeAbiParameters, getAbiItem, keccak256, toFunctionSelector, toHex, type Abi, type Address, type Hex } from 'viem';
 
-import { ROOT, SALT, newPasskey, passkeySign, standard } from '../test-utils/helpers.js';
+import { ROOT, SALT, newPasskey, passkeySign, standard } from './helpers.js';
 
 const KE = keccak256(toHex('escrow-compartment'));
 const GSALT = keccak256(toHex('kerb-test-salt-gateway'));

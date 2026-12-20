@@ -11,7 +11,7 @@ import { PriceGuard } from '../packages/adapter/src/priceGuard.ts';
 import { JsonStore } from '../packages/adapter/src/store.ts';
 import { VendorBook } from '../packages/adapter/src/vendorBook.ts';
 import { createKerbMcpServer } from '../packages/mcp/src/server.ts';
-import { K1, ROOT, SALT, mockCrypto, standard } from '../test-utils/helpers.js';
+import { K1, ROOT, SALT, mockCrypto, standard } from './helpers.js';
 
 const KE = keccak256(toHex('escrow-compartment'));
 const GSALT = keccak256(toHex('kerb-test-salt-gateway'));

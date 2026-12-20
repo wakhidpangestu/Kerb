@@ -5,10 +5,11 @@ The agent gets a key that can only call `KerbVault.spend`. Spending caps live on
 (`euint64` / `ebool`), payments move in the ERC-7984 token `cUSDCMock`, and only the owner's Passkey can change
 policy. The agent never sees the caps and never holds a key that can raise them.
 
-**Status:** live on BSC Testnet. Redeployed 2026-12-18, all 3 contracts verified on BscScan (solc 0.8.27, viaIR,
-800 runs, cancun). The before/after demo passed 16/16 checks; the local suite runs on a cleartext FHEVM mock.
-Numbers come from [`deployments/bsc-testnet-proof.json`](deployments/bsc-testnet-proof.json) and
-[`docs/TESTNET_BENCHMARKS.md`](docs/TESTNET_BENCHMARKS.md). Contributor and agent rules: [`CLAUDE.md`](CLAUDE.md).
+**Status:** live on BSC Testnet. Redeployed 2026-12-18 (gateway added 2026-12-19); all 4 contracts verified on BscScan
+(solc 0.8.27, viaIR, 800 runs, cancun). The before/after demo passed 16/16 checks, the gateway smoke run passed 8/8,
+and the local suite runs on a cleartext FHEVM mock. Numbers come from
+[`deployments/bsc-testnet-proof.json`](deployments/bsc-testnet-proof.json) and
+[`docs/TESTNET_BENCHMARKS.md`](docs/TESTNET_BENCHMARKS.md).
 
 ## Live on chain 97
 
@@ -19,8 +20,8 @@ Numbers come from [`deployments/bsc-testnet-proof.json`](deployments/bsc-testnet
 | SaltedVendorGate | [`0xb7f14c36983e702a3460f3f52f1e15bbd30315af`](https://testnet.bscscan.com/address/0xb7f14c36983e702a3460f3f52f1e15bbd30315af#code) | O(1) allowlist of salted vendor commitments `keccak256(k, recipient, catId, salt)`. Replay is blocked in the vault by session nonce, deadline, cooldown and a used-`h402` map. |
 
 Token: cUSDCMock `0xbD875FBC6048461f703691793049Da082CeF9e78` (Zama registry). Deploy txs and gas:
-[`deployments/bsc-testnet.json`](deployments/bsc-testnet.json). The superseded 2026-12-17 deployment is in
-`deployments/bsc-testnet.2026-12-17.json`.
+[`deployments/bsc-testnet.json`](deployments/bsc-testnet.json). The superseded 2026-12-17 deployment record is
+preserved in git history.
 
 Off-chain pieces in this repo:
 - `packages/mcp` (`kerb-mcp`): stdio MCP server with 2 tools, `kerb_spend_b402` and `kerb_status` (plus
@@ -140,10 +141,11 @@ Live smoke run on chain 97 (2026-12-19, 8/8 checks): [`deployments/bsc-testnet-s
 
 | Path | What |
 |---|---|
-| `contracts/` | `KerbVault.sol`, `gates/SaltedVendorGate.sol`, `auth/RIP7212PasskeyVerifier.sol`, interfaces, test mocks |
+| `contracts/` | `KerbVault.sol`, `ConfidentialKerbGateway.sol`, `gates/SaltedVendorGate.sol`, `auth/RIP7212PasskeyVerifier.sol`, interfaces, test mocks |
 | `packages/` | `mcp`, `adapter`, `api` |
-| `scripts/` | probe, deploy, before/after demo, preflight, BscScan verify, ABI export |
-| `test/` | `01`–`06` contracts, `10` adapter, `11` MCP zero-leak, `12` integration |
-| `deployments/` | live addresses, proof JSON, BscScan verification inputs |
-| `docs/` | [`CONTRACTS.md`](docs/CONTRACTS.md), [`AUDIT_SELF_REVIEW.md`](docs/AUDIT_SELF_REVIEW.md), [`TESTNET_BENCHMARKS.md`](docs/TESTNET_BENCHMARKS.md), [`FRONTEND_HANDOFF.md`](docs/FRONTEND_HANDOFF.md) |
-| `web/` | read-only proof viewer |
+| `config/` | `profiles/retail.json`, `profiles/enterprise.json` |
+| `scripts/` | probe, deploy, gateway deploy, escrow smoke, before/after demo, admin CLI, preflight, BscScan verify, ABI export |
+| `test/` | `01`–`07` contracts/gateway, `10`–`16` adapter/MCP/API/escalation/paymaster/E2E, shared `helpers.ts` |
+| `deployments/` | live Chain 97 addresses, gateway record, proof and smoke JSONs, BscScan verification inputs |
+| `docs/` | [`CONTRACTS.md`](docs/CONTRACTS.md), [`AUDIT_SELF_REVIEW.md`](docs/AUDIT_SELF_REVIEW.md), [`TESTNET_BENCHMARKS.md`](docs/TESTNET_BENCHMARKS.md), `phase2-test-output.txt` (raw input bundled by `web/`) |
+| `web/` | read-only proof viewer (standalone lockfile) |

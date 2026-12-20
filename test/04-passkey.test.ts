@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 
 import { keccak256, toHex, type Hex } from 'viem';
 
-import { K1, newPasskey, passkeySign, setup, standard } from '../test-utils/helpers.js';
+import { K1, newPasskey, passkeySign, setup, standard } from './helpers.js';
 
 void describe('Passkey verifier (OpenZeppelin WebAuthn + rpIdHash + origin)', async function () {
   const challenge = keccak256(toHex('kerb-challenge'));

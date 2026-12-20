@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 
 import { keccak256, toHex } from 'viem';
 
-import { K1, standard } from '../test-utils/helpers.js';
+import { K1, standard } from './helpers.js';
 
 const USDC = 1_000_000n;
 

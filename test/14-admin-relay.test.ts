@@ -5,7 +5,7 @@ import { keccak256, type Hex } from 'viem';
 
 import { AdminRelay, paramsHashOf, selectorOf, type AdminOp } from '../packages/api/src/admin.ts';
 import { KerbApi } from '../packages/api/src/server.ts';
-import { K1, K2, LOCAL_ACL, ROOT, newPasskey, passkeySign, standard } from '../test-utils/helpers.js';
+import { K1, K2, LOCAL_ACL, ROOT, newPasskey, passkeySign, standard } from './helpers.js';
 
 const OWNER = 'owner-test-token';
 const apis: KerbApi[] = [];

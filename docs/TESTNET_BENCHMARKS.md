@@ -1,4 +1,4 @@
-# Kerb — BSC Testnet (97) benchmarks
+# Kerb: BSC Testnet (97) benchmarks
 
 Measured 2026-12-18T02:40:42.662Z → 2026-12-18T02:44:15.596Z by `scripts/demo-unprotected-vs-kerb.ts`. Every row is a real Chain 97 transaction; latency is wall-clock on the machine that ran the script (includes public RPC and relayer round-trips). Source data: `deployments/bsc-testnet-proof.json`.
 
@@ -95,7 +95,7 @@ Vault `0xcdb052b0ca06154ca71a26837df208ebecff8bcc` · Gate `0xb7f14c36983e702a34
 
 ## Run notes (added after the run, from the same measurements)
 
-- Deployment of 2026-12-18 (cleaned contracts, comments stripped, `SaltedVendorGate` zero-address guard). It supersedes the 2026-12-17 deployment (KerbVault `0x010c3c0103146baa9e8559c025ac0691991551bb`), which was never verified on BscScan; its record is kept in `deployments/bsc-testnet.2026-12-17.json`.
+- Deployment of 2026-12-18 (cleaned contracts, comments stripped, `SaltedVendorGate` zero-address guard). It supersedes the 2026-12-17 deployment (KerbVault `0x010c3c0103146baa9e8559c025ac0691991551bb`), which was never verified on BscScan; its record is preserved in git history.
 - BscScan verification: **verified** (all 3, Etherscan API v2, chainid 97) after `scripts/verify-bsc-testnet.ts` confirmed the creation input and runtime bytecode match the local build exactly: [KerbVault](https://testnet.bscscan.com/address/0xcdb052b0ca06154ca71a26837df208ebecff8bcc#code), [RIP7212PasskeyVerifier](https://testnet.bscscan.com/address/0xed38c8a7b8a01c59de70f095170133e9e8226767#code), [SaltedVendorGate](https://testnet.bscscan.com/address/0xb7f14c36983e702a3460f3f52f1e15bbd30315af#code). Submission files in `deployments/verify/`.
 - kerb-mcp over stdio settled tx [0xfb6e4f66…742e33](https://testnet.bscscan.com/tx/0xfb6e4f6659450b90eb0cea4ac214d56735f4fbdb9930cb1b697116e0bc742e33): status success, gasUsed 1171754.
 - Gas symmetry: frozen-path spend 1,171,778 vs settled 1,169,766 = 2,012 gas delta (0.17%). Soft-cap path 1,171,790.
