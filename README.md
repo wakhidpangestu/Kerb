@@ -11,6 +11,8 @@ and the local suite runs on a cleartext FHEVM mock. Numbers come from
 [`deployments/bsc-testnet-proof.json`](deployments/bsc-testnet-proof.json) and
 [`docs/TESTNET_BENCHMARKS.md`](docs/TESTNET_BENCHMARKS.md).
 
+**Live web demo (Kerb Console):** [https://kerb-console.vercel.app](https://kerb-console.vercel.app) (read-only proof viewer, interactive rule playground, and live chain 97 contract checks).
+
 ## Live on chain 97
 
 | Contract | Address | What it does |
@@ -33,7 +35,7 @@ Off-chain pieces in this repo:
 - `packages/api`: owner self-hosted watcher (trace, escalations, SSE) and an optional admin relay (`/api/admin/*`):
   it builds the Passkey challenge for an owner action and relays the signed action, paid by a gas-only relayer key.
   Holds the owner-viewer key; never runs next to the agent.
-- `web/`: read-only proof viewer (Vite + React). It shows the chain 97 run; it has no wallet and no admin actions.
+- `web/`: read-only proof viewer (Vite + React), live at [https://kerb-console.vercel.app](https://kerb-console.vercel.app). It shows the chain 97 run; it has no wallet and no admin actions.
 
 ```mermaid
 flowchart LR
@@ -103,7 +105,7 @@ npm run api                              # http://127.0.0.1:8787 (API_PORT); GET
 - Admin CLI with the software demo Passkey: `npm run admin -- info`, `npm run admin -- prepare '<json>'`
   (read-only), `npm run admin -- submit '<json>'` (**sends a testnet tx**).
 
-Proof viewer:
+Proof viewer (live at [https://kerb-console.vercel.app](https://kerb-console.vercel.app)):
 
 ```bash
 cd web && npm install && npm run dev     # http://localhost:5173

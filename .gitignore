@@ -16,3 +16,9 @@ kerb.bundle
 # local AI assistant tooling
 .claude/
 CLAUDE.md
+
+# Vercel CLI local state
+.vercel
+.vercel/
+web/.vercel
+web/.vercel/

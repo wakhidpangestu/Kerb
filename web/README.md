@@ -1,5 +1,7 @@
 # Kerb web (read-only proof viewer)
 
+Live public deployment: [https://kerb-console.vercel.app](https://kerb-console.vercel.app)
+
 Vite + React + TypeScript + Tailwind + inlined Phosphor SVG icons. It displays the live chain 97 proof run and gateway smoke run straight from `../deployments/bsc-testnet.json`, `../deployments/bsc-testnet-gateway.json`, `../deployments/bsc-testnet-proof.json`, `../deployments/bsc-testnet-smoke.json`, and `../docs/TESTNET_BENCHMARKS.md`. No metric is typed by hand, and the app holds no key, token or `.env` value.
 
 ```bash
